@@ -520,6 +520,20 @@ main{--acc:var(--ol-ink);--acc-soft:var(--ol-soft)}.panel.sec{border-top:3px sol
 @media (max-width:600px){.regcard{grid-template-columns:1fr}}
 
 .remmsg{white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:14px;line-height:1.5;background:var(--sunk);border-radius:12px;padding:14px 16px;max-height:55vh;overflow:auto}
+
+.wdcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}
+.wbl{list-style:none;margin:6px 0;padding:0}.wbl li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.wbl li span{min-width:0;overflow-wrap:anywhere}.wbl li small{display:block;color:var(--muted);font-size:12px}.wbl li b{white-space:nowrap;font-weight:600}.wbl li.tot{border-bottom:0;border-top:2px solid var(--line)}.wbl li.tot b,.wbl li.tot span{font-weight:800}
+.wdc{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0;background:var(--surface)}
+.wdc.posted{opacity:.85}
+.wdh{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.wdh b{margin-right:auto;font-size:15px}
+.wdr{margin:0;font-size:14px;overflow-wrap:anywhere}
+.wdsum{display:grid;max-width:560px;grid-template-columns:1fr auto 1fr auto 1fr;align-items:end;gap:6px;background:var(--sunk);border-radius:10px;padding:10px}
+.wdsum div{display:flex;flex-direction:column;min-width:0}.wdsum span{font-size:11.5px;color:var(--muted);line-height:1.2}.wdsum b{font-size:15px;white-space:nowrap}
+.wdsum i{font-style:normal;color:var(--muted);padding-bottom:2px}.wdsum .r b{color:var(--green)}
+.wdmore summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--ol-ink)}
+.wdmore p{margin:6px 0}.wdmore .wbd{margin-top:4px}.wdmore table{width:100%;max-width:none}.wdmore td{overflow-wrap:anywhere}
+.wdtot{display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-top:2px solid var(--line);margin-top:12px;padding-top:10px;font-weight:700}
+@media (max-width:420px){.wdsum{grid-template-columns:1fr 1fr 1fr}.wdsum i{display:none}.wdsum b{font-size:14px}}
 </style>
 </head>
 <body>
@@ -622,6 +636,9 @@ const EXP_CATS=['Accommodation','Flights','Flights - Additional luggage','Love g
 const CLOSEOUT_CATS=['Donation to church','Donation to Mission Fund','Surplus refund','Withdrawal refund','Other close-out'];
 const OUT_CATS=[...EXP_CATS,...CLOSEOUT_CATS];
 // Older category names are shown with the new names
+// Local date-time stamp for when an entry was added or changed, e.g. 2026-12-01 13:35
+const nowStamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`};
+const fStamp=x=>{if(!x)return '';const [d,tm]=String(x).split(' ');return fd(d)+(tm?', '+tm:'')};
 const CAT_RENAME={'Luggage':'Flights - Additional luggage','Transport - vehicle rental':'Transport - Vehicle rental','Transport - taxi/Grab':'Transport - Grab/Taxi','Transport - petrol, toll & mileage':'Transport - Petrol','Meals - allowance':'Meals - Allowance','Meals - actual bill':'Meals - Actual bill'};
 const normCat=l=>{if(l&&CAT_RENAME[l.cat])l.cat=CAT_RENAME[l.cat];return l};
 function catOptions(dir,cur){const og=(label,list)=>`<optgroup label="${label}">${list.map(c=>`<option ${c===cur?'selected':''}>${esc(c)}</option>`).join('')}</optgroup>`;
@@ -778,14 +795,27 @@ function wBreak(p){if(!p.bd||!p.bd.length)return '';const sh=Math.round(p.bd.red
   ${p.capped?`<tr><td colspan="3" class="muted">Capped at what they paid (${rm(p.paid)}).</td></tr>`:''}
   <tr class="total"><td>Refund</td><td></td><td class="num">${rm(p.refund)}</td></tr></tbody></table>
   <div class="muted">Only flights, accommodation and ground transport (all "Transport -" items: vehicle rental, Grab/taxi, petrol, toll, mileage, parking, car wash) are non-refundable, shared by the ${p.heads} people they were booked for. Meals, love gifts and everything else are refunded.</div></details>`}
+// Withdrawals in Finance: one card per person, fits a phone screen with no sideways scrolling
+function wBreakList(p){if(!p.bd||!p.bd.length)return '';const m=v=>'RM'+m2(v);
+  return `<ul class="wbl"><li><span>Amount paid</span><b>${m(p.paid)}</b></li>
+  ${p.bd.map(x=>`<li><span>Less: ${esc(x.cat)}${x.n?`<small>${esc([...new Set(x.items)].slice(0,5).join(', '))}${x.n>5?'…':''} · ${m(x.amt)} ÷ ${p.heads}</small>`:'<small>none recorded</small>'}</span><b>${x.amt?'('+m(x.share)+')':'—'}</b></li>`).join('')}
+  ${p.capped?`<li><span><small>Capped at what they paid</small></span><b></b></li>`:''}
+  <li class="tot"><span>${p.donate?'Donated':'Refund'}</span><b>${m(p.refund)}</b></li></ul>
+  <p class="small muted">Only flights, accommodation and ground transport are non-refundable, shared by the ${p.heads} people they were booked for. Everything else is refunded.</p>`}
+function wdCard(t,w){const p=wPropose(t,w),posted=w.posted==='Yes',nm=(REG(w.pid)||{}).name||'—',m=v=>'RM'+m2(v);
+  return `<div class="wdc ${posted?'posted':''}">
+   <div class="wdh"><b>${esc(nm)}</b><span class="badge b-grey">Scenario ${esc(w.scenario)}${w.comp==='Yes'?' + D':''}</span>${posted?`<span class="badge b-green">${esc(w.status||'Added')}</span>`:'<span class="badge b-amber">Proposed</span>'}</div>
+   ${w.reason?`<p class="wdr">${esc(w.reason)}</p>`:''}
+   <div class="wdsum"><div><span>Paid</span><b>${m(p.paid)}</b></div><i>−</i><div><span>Non-recoverable${p.est&&!posted?' (est.)':''}</span><b>${m(p.nonrec)}</b></div><i>=</i><div class="r"><span>${p.donate?'Donated':'Refund'}</span><b>${m(p.refund)}</b></div></div>
+   ${!posted?`<details class="wdmore"><summary>Show how it's worked out</summary>${(()=>{const b=p.est?(p.basis.split(' · ').slice(1).join(' · ')):p.basis;return b?`<p class="small muted">${esc(b.replace(/^paid amount assumed/,'Paid amount assumed'))}</p>`:''})()}${wBreakList(p)}</details>`:''}
+   <div class="small muted">Choice: ${esc(w.choice||'—')}</div></div>`}
 function wdPanel(t){const W=DB.withdrawals.filter(w=>w.trip===t.id);if(!W.length)return '';const open=W.filter(w=>w.posted!=='Yes'),ended=new Date(t.end)<TODAY,ed=can('edit');
   const tot=open.reduce((a,w)=>a+wPropose(t,w).out,0);
   return `<div class="panel wdp ${open.length?'':'done'}"><div class="stephead"><h2 style="margin:0">Withdrawals ${open.length?`<span class="badge b-amber">${open.length} not yet in entries</span>`:'<span class="badge b-green">added to entries</span>'}</h2>
   ${ed&&open.length?`<button class="btn sm ${ended?'pri':''}" data-act="wdpost" data-id="${t.id}">${ended?'Confirm & add to entries':'Add to entries now'}</button>`:''}</div>
-  ${open.length?`<p class="small muted" style="margin-top:-4px">${ended?'The trip has ended. Check the amounts, change any in the Withdrawals tab if needed, then add them with one click.':`Proposed amounts update as spending is recorded. They're set aside from the balance but not added as entries until the trip ends (${fd(t.end)}).`}</p>`:''}
-  <div class="tbl"><table class="sm"><thead><tr><th>Name</th><th>Scenario</th><th>Remarks</th><th class="num">Paid</th><th class="num">Non-recoverable</th><th class="num">Refund</th><th>Choice</th><th>Status</th></tr></thead><tbody>
-  ${W.map(w=>{const p=wPropose(t,w);return `<tr><td>${esc((REG(w.pid)||{}).name||'—')}</td><td>${esc(w.scenario)}${w.comp==='Yes'?' + D':''}</td><td class="small">${esc(w.reason||'')}<div class="muted">${esc(p.basis)}</div>${w.posted!=='Yes'?wBreak(p):''}</td><td class="num">${rm(p.paid)}</td><td class="num">${rm(p.nonrec)}${p.est&&w.posted!=='Yes'?' <span class="badge b-grey">est.</span>':''}</td><td class="num"><b>${rm(p.refund)}</b></td><td>${esc(w.choice||'')}</td><td>${w.posted==='Yes'?`<span class="badge b-green">${esc(w.status||'Added')}</span>`:'<span class="badge b-amber">Proposed</span>'}</td></tr>`}).join('')}
-  ${open.length>0?`<tr class="total"><td colspan="5">Set aside for open withdrawals</td><td class="num">${rm(tot)}</td><td colspan="2"></td></tr>`:''}</tbody></table></div></div>`}
+  ${open.length?`<p class="small muted" style="margin-top:-4px">${ended?'The trip has ended. Check the amounts (change any in the Withdrawals tab), then add them with one click.':`Amounts update as spending is recorded. They're set aside from the balance until the trip ends (${fd(t.end)}).`}</p>`:''}
+  <div class="wdcards">${W.map(w=>wdCard(t,w)).join('')}</div>
+  ${open.length?`<div class="wdtot"><span>Set aside for withdrawals not yet in entries</span><b>RM${m2(tot)}</b></div>`:''}</div>`}
 function finance(t){
   const A=DB.ledger.filter(l=>l.trip===t.id),L=A.filter(l=>!isXfer(l)),X=A.filter(isXfer);
   const inn=L.filter(l=>l.dir==='in').reduce((a,l)=>a+(+l.amount||0),0);
@@ -1491,7 +1521,8 @@ function forPicker(t,l){if(!isSplit(t)||l.dir!=='out'||CLOSE_CATS.includes(l.cat
 function tFinance(t){
   const f=finance(t),closed=isClosed(t),ro=can('edit');tLinks(t);
   let bal=0;const run={};[...f.A].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).forEach(l=>{if(l.status!=='Reserved'&&!isXfer(l))bal+=(l.dir==='in'?1:-1)*(+l.amount||0);run[l.id]=l.status==='Reserved'?null:bal});
-  const fl=(S.f==='claims'?f.L.filter(l=>l.paidBy==='Personal (claim)'):S.f==='in'?f.L.filter(l=>l.dir==='in'):S.f==='out'?f.L.filter(l=>l.dir==='out'):S.f==='link'?f.A.filter(l=>l.source==='Treasurer link'):S.f==='xfer'?f.X:f.A).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  const fl=(S.f==='claims'?f.L.filter(l=>l.paidBy==='Personal (claim)'):S.f==='in'?f.L.filter(l=>l.dir==='in'):S.f==='out'?f.L.filter(l=>l.dir==='out'):S.f==='link'?f.A.filter(l=>l.source==='Treasurer link'):S.f==='xfer'?f.X:S.f==='recent'?f.A.filter(l=>l.added||l.changed):f.A).sort(S.f==='recent'?(a,b)=>String(b.changed||b.added).localeCompare(String(a.changed||a.added)):(a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  const isNew=l=>{const x=String(l.changed||l.added||'');if(!x)return false;return (Date.now()-new Date(x.replace(' ','T')).getTime())<36e5*48};
   const byCat={};f.L.filter(l=>l.dir==='out').forEach(l=>byCat[l.cat]=(byCat[l.cat]||0)+ +l.amount);const max=Math.max(1,...Object.values(byCat));
   const tm=DB.teams[t.id]||[],tnames=[...new Set([...tm.map(g=>(REG(g.treasurer)||{}).name).filter(Boolean),...conf(t).map(r=>r.name)])];
   const TL=tLinks(t).filter(l=>l.active);
@@ -1510,9 +1541,9 @@ function tFinance(t){
    <div class="rgrid"><div><b>Statement of accounts</b><span class="small muted">Income and expenses by category, with totals and signatures</span><div class="row"><button class="btn sm" data-act="printstmt" data-id="${t.id}">PDF</button><button class="btn sm" data-act="csvstmt" data-id="${t.id}">CSV</button></div></div>
    <div><b>Cash book</b><span class="small muted">Every entry by date with the running balance</span><div class="row"><button class="btn sm" data-act="printcb" data-id="${t.id}">PDF</button><button class="btn sm" data-act="csvcb" data-id="${t.id}">CSV</button></div></div></div></div>
   ${splitPanel(t)}
-  <div class="panel" data-sec="Entries"><div class="stephead"><div class="row">${[['all','All entries'],['in','Money in'],['out','Money out'],['claims','Personal claims'],['link','Via treasurer link'],...(f.X.length?[['xfer','Handed to treasurers']]:[])].map(([k,l])=>`<button class="chip" data-act="filter" data-f="${k}" aria-pressed="${(['in','out','claims','link'].includes(S.f)?S.f:'all')===k}">${l}</button>`).join('')}</div>${ro?`<button class="btn sm pri" data-act="ledger" data-id="${t.id}">Add entry</button>`:''}</div>
+  <div class="panel" data-sec="Entries"><div class="stephead"><div class="row">${[['all','All entries'],['in','Money in'],['out','Money out'],['claims','Personal claims'],['link','Via treasurer link'],...(f.X.length?[['xfer','Handed to treasurers']]:[]),['recent','Recently added / changed']].map(([k,l])=>`<button class="chip" data-act="filter" data-f="${k}" aria-pressed="${(['in','out','claims','link','xfer','recent'].includes(S.f)?S.f:'all')===k}">${l}</button>`).join('')}</div>${ro?`<button class="btn sm pri" data-act="ledger" data-id="${t.id}">Add entry</button>`:''}</div>
   <div class="tbl"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Paid by</th><th>Status</th><th class="num">Credit (in)</th><th class="num">Debit (out)</th><th class="num balc">Running balance</th>${ro?'<th></th>':''}</tr></thead><tbody>
-  ${fl.map(l=>`<tr><td style="white-space:nowrap">${fd(l.date)}</td><td>${esc(l.cat)}</td><td>${esc(l.desc)}${l.pid&&REG(l.pid)?` · ${esc(REG(l.pid).name)}`:''}${l.ref?` <span class="muted small">${esc(l.ref)}</span>`:''}${l.receipt?` <a class="small" href="${esc(l.receipt)}" target="_blank" rel="noopener">receipt</a>`:''}${isSplit(t)&&l.dir==='out'&&!CLOSE_CATS.includes(l.cat)?` <span class="badge ${spFor(l)?'b-amber':'b-grey'}">${spFor(l)?'for '+(spFor(l).length===1?esc((REG(spFor(l)[0])||{}).name||'1 person'):spFor(l).length+' people'):'shared'}</span>`:''}${l.source==='Treasurer link'?` <span class="badge b-blue">via treasurer link${l.enteredBy?' · '+esc(l.enteredBy):''}</span>`:''}</td><td>${l.dir==='out'?esc(l.paidBy):'—'}</td>
+  ${fl.map(l=>`<tr><td style="white-space:nowrap">${fd(l.date)}</td><td>${esc(l.cat)}</td><td>${esc(l.desc)}${l.pid&&REG(l.pid)?` · ${esc(REG(l.pid).name)}`:''}${l.ref?` <span class="muted small">${esc(l.ref)}</span>`:''}${l.receipt?` <a class="small" href="${esc(l.receipt)}" target="_blank" rel="noopener">receipt</a>`:''}${isSplit(t)&&l.dir==='out'&&!CLOSE_CATS.includes(l.cat)?` <span class="badge ${spFor(l)?'b-amber':'b-grey'}">${spFor(l)?'for '+(spFor(l).length===1?esc((REG(spFor(l)[0])||{}).name||'1 person'):spFor(l).length+' people'):'shared'}</span>`:''}${l.source==='Treasurer link'?` <span class="badge b-blue">via treasurer link${l.enteredBy?' · '+esc(l.enteredBy):''}</span>`:''}${isNew(l)?` <span class="badge b-amber">${l.changed?'Changed':'New'}</span>`:''}${(l.added||l.changed)&&(S.f==='recent'||isNew(l))?`<div class="small muted">${l.added?`Added ${fStamp(l.added)}${l.enteredBy?' by '+esc(l.enteredBy):''}`:''}${l.changed?`${l.added?' · ':''}Changed ${fStamp(l.changed)}${l.changedBy?' by '+esc(l.changedBy):''}`:''}</div>`:''}</td><td>${l.dir==='out'?esc(l.paidBy):'—'}</td>
    <td><span class="badge ${l.status==='Paid'||l.status==='Claimed'?'b-green':l.status==='Reserved'?'b-blue':'b-amber'}">${esc(l.status)}</span></td><td class="num">${isXfer(l)?`<span class="xfer" title="Moved from the church account to the treasurer. Not new money, so the balance doesn't change.">⇄ ${rm(l.amount)}</span>`:l.dir==='in'?rm(l.amount):''}</td><td class="num">${l.dir==='out'?rm(l.amount):''}</td><td class="num balc"><b>${run[l.id]===null?'<span class="muted">reserved</span>':rm(run[l.id])}</b></td>${ro?`<td><button class="link small" data-act="ledger" data-id="${t.id}" data-l="${l.id}">Edit</button></td>`:''}</tr>`).join('')||'<tr><td colspan="9" class="empty">No entries.</td></tr>'}
   </tbody></table></div><p class="small muted" style="margin:10px 0 0">Balance runs in date order across all entries. Reserved bookings are not counted until paid. ⇄ = funds handed from the church to a treasurer: shown for the record, but not added to Money in.</p></div>
   ${wdPanel(t)}
@@ -2035,7 +2066,8 @@ document.addEventListener('submit',async e=>{
     S.revealed[id]=ok;modal(vProfile(id));clearTimeout(S.revealT);S.revealT=setTimeout(()=>{S.revealed={};const sh=$('#modal form[data-form=regedit]');if($('#modal .sheet')&&!sh)modal(vProfile(id))},30000);return}
   if(k==='pay'){const r=REG(f.dataset.id);DB.ledger.push({id:uid(),trip:r.trip,date:v.date,dir:'in',cat:'Participant contribution',desc:'Payment',amount:num(v.amount),pid:r.id,paidBy:'',status:'Paid',ref:v.ref});save();log('Recorded payment',`${r.name} ${rm(v.amount)}`);modal(vProfile(r.id));render();return}
   if(k==='ledger'){const t=T(f.dataset.id);const rec={trip:t.id,date:v.date,dir:v.dir,cat:v.cat,desc:v.desc,amount:num(v.amount),pid:v.pid||'',paidBy:v.dir==='out'?v.paidBy:'',status:v.dir==='out'?v.status:'Paid',ref:v.ref||'',receipt:v.receipt||'',split:(()=>{const fl=f.querySelector('.forlist');if(!fl||fl.hidden||v.dir!=='out')return '';return [...f.querySelectorAll('input[name=sp]:checked')].map(x=>x.value)})()};
-    if(f.dataset.l)Object.assign(DB.ledger.find(l=>l.id===f.dataset.l),rec);else DB.ledger.push({id:uid(),...rec});save();log(f.dataset.l?'Edited finance entry':'Added finance entry',`${t.dest} ${yearOf(t)}: ${v.cat} ${rm(v.amount)}`);closeModal();render();return}
+    const who=(me()||{}).name||'',stamp=nowStamp();
+    if(f.dataset.l)Object.assign(DB.ledger.find(l=>l.id===f.dataset.l),rec,{changed:stamp,changedBy:who});else DB.ledger.push({id:uid(),...rec,enteredBy:who,source:'App',added:stamp});save();log(f.dataset.l?'Edited finance entry':'Added finance entry',`${t.dest} ${yearOf(t)}: ${v.cat} ${rm(v.amount)} · ${v.desc}`);closeModal();render();return}
   if(k==='withdraw'){const t=T(f.dataset.id);const rec={trip:t.id,pid:v.pid,date:v.date,scenario:v.scenario,comp:v.comp,reason:v.reason,paid:num(v.paid),nonrec:num(v.nonrec),fee:0,choice:v.choice,status:v.status};if(!(+v.paid>0))rec.paid='';
     if(f.dataset.w)Object.assign(DB.withdrawals.find(w=>w.id===f.dataset.w),rec);else DB.withdrawals.push({id:uid(),...rec});REG(v.pid).status='Withdrawn';save();log('Recorded withdrawal',`${REG(v.pid).name} (${t.dest} ${yearOf(t)})`);closeModal();go({trip:t.id,tab:'withdrawals'});return}
   if(k==='trip'){let id=f.dataset.id;const data={dest:v.dest.trim(),country:v.country.trim(),overseas:v.overseas==='1',start:v.start,end:v.end,fee:num(v.fee),deposit:num(v.deposit),status:v.status,cancelReason:v.status==='Cancelled'?v.cancelReason:'',formCode:(v.formCode||'').trim()};
