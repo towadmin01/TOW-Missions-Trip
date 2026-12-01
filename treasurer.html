@@ -63,12 +63,14 @@ const P=new URLSearchParams(location.search),TRIP=P.get('trip')||'',KEY=P.get('k
 let API='';try{API=atob(P.get('api')||'')}catch(e){}
 const SK='towt-'+TRIP;
 const IN=['Funds received from church','Love gift from local church','Sponsorship','Other income'];
-const OUT=['Meals - allowance','Meals - actual bill','Transport - vehicle rental','Transport - taxi/Grab','Accommodation','Love gift to local church','Ministry materials','Luggage','Others'];
+const OUT=['Accommodation','Flights - Additional luggage','Love gift to local church','Meals - Actual bill','Meals - Allowance','Ministry materials','Transport - Car wash','Transport - Grab/Taxi','Transport - Mileage claim','Transport - Parking','Transport - Petrol','Transport - Toll','Transport - Vehicle rental','Others'];
+const CAT_RENAME={'Luggage':'Flights - Additional luggage','Transport - vehicle rental':'Transport - Vehicle rental','Transport - taxi/Grab':'Transport - Grab/Taxi','Transport - petrol, toll & mileage':'Transport - Petrol','Meals - allowance':'Meals - Allowance','Meals - actual bill':'Meals - Actual bill'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const rm=n=>'RM'+(Math.round((+n||0)*100)/100).toLocaleString('en-MY',{maximumFractionDigits:2});
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 let S={name:'',info:null,entries:[]};try{S=Object.assign(S,JSON.parse(localStorage.getItem(SK)||'{}'))}catch(e){}
+S.entries.forEach(e=>{if(CAT_RENAME[e.cat])e.cat=CAT_RENAME[e.cat]});
 const save=()=>{try{localStorage.setItem(SK,JSON.stringify(S))}catch(e){}};
 let dir='out',busy=false,msg='',forMode='',forSel=new Set(),editId='',fill=false,formDir='';
 // Unsaved typing is kept on the phone, so it survives switching apps, the browser reloading the page, or a dead battery.
@@ -117,7 +119,7 @@ function forUI(){const I=S.info,mode=forMode||(I.me?'me':'all');
   return `<label>Who is this for?</label><div class="seg three"><button type="button" data-f="all" aria-pressed="${mode==='all'}">Everyone</button>${I.me?`<button type="button" data-f="me" aria-pressed="${mode==='me'}">Just me</button>`:''}<button type="button" data-f="some" aria-pressed="${mode==='some'}">Choose people</button></div>
   ${mode==='some'?`<div class="plist">${(I.people||[]).map(p=>`<label class="pk"><input type="checkbox" value="${esc(p.id)}" ${forSel.has(p.id)?'checked':''}> ${esc(p.name)}</label>`).join('')}</div>`:''}`}
 // bring in what's already in the church records for this link (entered on another phone, or fixed by the PIC)
-function merge(list){if(!Array.isArray(list))return;const srv={};list.forEach(x=>srv[x.id]=x);
+function merge(list){if(!Array.isArray(list))return;list.forEach(x=>{if(CAT_RENAME[x.cat])x.cat=CAT_RENAME[x.cat]});const srv={};list.forEach(x=>srv[x.id]=x);
   S.entries=S.entries.filter(e=>!e.sent||e.dirty||e.del||srv[e.id]);           // removed by the church
   list.forEach(x=>{const e=S.entries.find(y=>y.id===x.id);const locked=x.status!=='Paid'&&x.status!=='Claim pending';
     if(!e)S.entries.push({...x,t:0,sent:true,locked});
@@ -142,11 +144,11 @@ function render(){
   app.innerHTML=head+`<div class="card${ed?' editing':''}">${ed?`<div class="edhead"><b>Fixing an entry</b><button type="button" class="lnk" id="cx">Cancel</button></div>`:''}<form id="ef">
     <div class="seg"><button type="button" data-d="out" aria-pressed="${dir==='out'}">Money out</button><button type="button" data-d="in" aria-pressed="${dir==='in'}">Money in</button></div>
     <label for="dt">Date</label><input id="dt" type="date" value="${today()}" required>
-    <label for="ct">Category</label><select id="ct">${(dir==='in'?IN:OUT).map(c=>`<option>${c}</option>`).join('')}</select>
+    <label for="ct">Category</label><select id="ct" required><option value="" disabled selected>Choose a category…</option><optgroup label="${dir==='in'?'Money in':'Expenses'}">${(dir==='in'?IN:OUT).map(c=>`<option>${c}</option>`).join('')}</optgroup></select>
     <label for="ds">Description</label><input id="ds" required placeholder="${dir==='in'?'e.g. Love gift from Grace Church':'e.g. Lunch for Team 1, van petrol'}">
     <label for="am">Amount (RM)</label><input id="am" type="number" inputmode="decimal" step="0.01" min="0.01" required>
     ${dir==='out'&&S.info&&S.info.split?forUI():''}
-    ${dir==='out'?`<label for="pb">Paid from</label><select id="pb"><option value="Team treasurer">Team cash (treasurer)</option><option value="Personal (claim)">Paid personally, to claim back</option></select>`:''}
+    ${dir==='out'?`<label for="pb">Paid from</label><select id="pb"><option value="Personal (claim)">Paid personally, to claim back</option><option value="Team treasurer" selected>Team cash (treasurer)</option></select>`:''}
     <button class="btn">${ed?'Save changes':'Save entry'}</button>${ed?`<button type="button" class="btn del" id="dl">Delete this entry</button>`:''}</form>
     ${msg?`<p class="tiny" style="color:var(--red)">${esc(msg)}</p>`:''}</div>
    <div class="card"><div class="sum"><div><span>In</span><b>${rm(inn)}</b></div><div><span>Out</span><b>${rm(out)}</b></div><div><span>Balance</span><b>${rm(inn-out)}</b></div></div>
