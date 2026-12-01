@@ -534,6 +534,20 @@ main{--acc:var(--ol-ink);--acc-soft:var(--ol-soft)}.panel.sec{border-top:3px sol
 .wdmore p{margin:6px 0}.wdmore .wbd{margin-top:4px}.wdmore table{width:100%;max-width:none}.wdmore td{overflow-wrap:anywhere}
 .wdtot{display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-top:2px solid var(--line);margin-top:12px;padding-top:10px;font-weight:700}
 @media (max-width:420px){.wdsum{grid-template-columns:1fr 1fr 1fr}.wdsum i{display:none}.wdsum b{font-size:14px}}
+
+.wchoice{font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px;background:var(--green);color:var(--surface)}.wchoice.don{background:var(--blue)}
+.wrule{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 2px}
+.wrule>div{border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:2px;border-left:4px solid}
+.wrule .no{background:var(--red-soft);border-color:var(--red)}.wrule .yes{background:var(--green-soft);border-color:var(--green)}
+.wrule b{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}.wrule .no b{color:var(--red)}.wrule .yes b{color:var(--green)}
+.wrule span{font-weight:700;font-size:14px}.wrule small{font-size:12px;color:var(--muted);line-height:1.35}
+@media (max-width:420px){.wrule{grid-template-columns:1fr}}
+
+.adjform .adjrow{display:grid;grid-template-columns:1fr 140px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.adjform .adjrow label{font-weight:600;font-size:14px}.adjform .adjrow small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.adjform .adjex{display:grid;grid-template-columns:120px 1fr 110px;gap:8px;margin-bottom:8px}
+.wbl li.man{background:var(--blue-soft);margin:0 -6px;padding:6px}.wbl li.man small{color:var(--blue)}
+@media (max-width:480px){.adjform .adjrow{grid-template-columns:1fr 110px}.adjform .adjex{grid-template-columns:1fr 1fr}.adjform .adjex input[name^=xlabel]{grid-column:1/-1;order:-1}}
 </style>
 </head>
 <body>
@@ -732,7 +746,7 @@ async function loadRemote_(pre){
   DB.trips=j.trips.map(t=>Object.assign(t,{contacts:pj(t.contacts,[]),budget:pj(t.budget,[]),tLinks:pj(t.tLinks,[]),plan:pj(t.plan,{}),id:String(t.id),overseas:t.overseas===true||/^(true|yes|1)$/i.test(String(t.overseas)),fee:+t.fee||0,deposit:+t.deposit||0,mealAllow:+t.mealAllow||0}));
   DB.regs=j.regs.map(r=>fixNames(Object.assign(r,{status:r.status||'Confirmed'})));
   DB.ledger=j.ledger.map(l=>Object.assign(normCat(l),{amount:+l.amount||0,split:(()=>{const a=pj(l.split,null);return Array.isArray(a)?a:''})()}));
-  DB.withdrawals=j.withdrawals;DB.archive=j.archive.map(a=>Object.assign(a,{y:+a.y}));
+  DB.withdrawals=j.withdrawals.map(w=>Object.assign(w,{adj:(()=>{const a=pj(w.adj,null);return a&&typeof a==='object'?a:''})()}));DB.archive=j.archive.map(a=>Object.assign(a,{y:+a.y}));
   j.reports.forEach(r=>{const o=Object.assign({},r);delete o.trip;DB.reports[r.trip]=o});
   j.workflow.forEach(w=>{DB.check[w.trip]=pj(w.check,{});DB.due[w.trip]=pj(w.due,{})});
   j.teams.forEach(x=>DB.teams[x.trip]=pj(x.teams,[]));normTeams();
@@ -781,39 +795,53 @@ const NR_GROUPS=[['Flight (incl. additional luggage)',l=>/^Flights/.test(l.cat||
 // Estimated refund for a withdrawal. Scenario B: everything paid back. C/E/compassionate: what they paid less their share
 // of what has been spent so far (shared costs ÷ people the costs were made for). A typed non-recoverable amount always wins.
 function wPropose(t,w){const r=REG(w.pid),own=r?paidOf(r):0,assumed=!(+w.paid>0)&&!own&&+t.fee>0,paid=+w.paid>0?+w.paid:own||(+t.fee||0);
-  if(w.scenario==='A')return {paid,nonrec:paid,refund:0,out:0,est:false,basis:'Scenario A: nothing collected'};
-  let nonrec=+w.nonrec||0,est=false,basis='Non-recoverable amount entered',bd=[],heads=0;
-  if(!(+w.nonrec>0)&&w.scenario!=='B'){const L=DB.ledger.filter(l=>l.trip===t.id&&l.dir==='out'&&!CLOSE_CATS.includes(l.cat)&&!WD_CATS.includes(l.cat)&&!(Array.isArray(l.split)&&l.split.length));
-    // Only flights, accommodation and ground transport are non-refundable; everything else (meals, love gifts, materials…) is refunded
-    heads=conf(t).length+DB.withdrawals.filter(x=>x.trip===t.id&&x.scenario!=='A'&&x.scenario!=='B').length;
-    bd=NR_GROUPS.map(([label,test])=>{const ls=L.filter(test),amt=ls.reduce((a,l)=>a+(+l.amount||0),0);return {cat:label,amt,share:heads?amt/heads:0,n:ls.length,items:ls.map(l=>l.desc||l.cat)}});
-    const shared=bd.reduce((a,x)=>a+x.amt,0);nonrec=heads?Math.min(paid,shared/heads):0;est=true;
+  const adj=w.adj&&typeof w.adj==='object'?w.adj:null,donate=/donat/i.test(w.choice||'');
+  if(w.scenario==='A'&&!adj)return {paid,nonrec:paid,refund:0,out:0,est:false,basis:'Scenario A: nothing collected',bd:[],heads:0,donate};
+  let nonrec=0,est=false,basis='',bd=[],heads=0;
+  // Only flights, accommodation and ground transport are non-refundable; everything else (meals, love gifts, materials…) is refunded
+  const L=DB.ledger.filter(l=>l.trip===t.id&&l.dir==='out'&&!CLOSE_CATS.includes(l.cat)&&!WD_CATS.includes(l.cat)&&!(Array.isArray(l.split)&&l.split.length));
+  heads=conf(t).length+DB.withdrawals.filter(x=>x.trip===t.id&&x.scenario!=='A'&&x.scenario!=='B').length;
+  const calcOn=w.scenario!=='B'&&!(+w.nonrec>0&&!adj);
+  bd=NR_GROUPS.map(([label,test])=>{const ls=L.filter(test),amt=ls.reduce((a,l)=>a+(+l.amount||0),0);return {cat:label,amt,share:calcOn&&heads?amt/heads:0,calc:calcOn&&heads?amt/heads:0,n:ls.length,items:ls.map(l=>l.desc||l.cat)}});
+  if(adj){(adj.lines||[]).forEach((v,i)=>{if(v!==null&&v!==''&&bd[i]){bd[i].share=+v||0;bd[i].manual=true}});
+    (adj.extra||[]).filter(x=>x&&(+x.amount||0)).forEach(x=>bd.push({cat:x.label||'Other',share:(x.type==='add'?-1:1)*(+x.amount||0),extra:true,type:x.type,manual:true,n:0,items:[]}));
+    nonrec=Math.max(0,Math.min(paid,bd.reduce((a,x)=>a+x.share,0)));basis='Amounts adjusted by '+(adj.by||'Accounts')+(adj.at?' on '+fStamp(adj.at):'')+(adj.note?': '+adj.note:'')}
+  else if(+w.nonrec>0){nonrec=+w.nonrec;basis='Non-recoverable amount entered';bd=[]}
+  else if(w.scenario==='B'){nonrec=0;basis='Scenario B: nothing spent yet, full refund';bd=[]}
+  else{const shared=bd.reduce((a,x)=>a+x.amt,0);nonrec=heads?Math.min(paid,shared/heads):0;est=true;
     basis=shared?`Estimate: their share of flights, accommodation and ground transport (${rm(shared)} ÷ ${heads} people)`:'No flights, accommodation or ground transport recorded yet, so a full refund for now'}
-  if(w.scenario==='B'&&!(+w.nonrec>0)){nonrec=0;basis='Scenario B: nothing spent yet, full refund'}
   const refund=Math.max(0,Math.round((paid-nonrec)*100)/100);
   if(assumed)basis+=` · paid amount assumed = trip fee ${rm(t.fee)} (enter the actual amount in the Withdrawals tab if different)`;
-  return {paid,nonrec:Math.round(nonrec*100)/100,refund,out:w.choice==='-'?0:refund,est,basis,bd,heads,capped:bd.length&&heads&&bd.reduce((a,x)=>a+x.share,0)>paid+0.005,donate:/donat/i.test(w.choice||'')}}
-function wBreak(p){if(!p.bd||!p.bd.length)return '';const sh=Math.round(p.bd.reduce((a,x)=>a+x.share,0)*100)/100;
-  return `<details class="wbd"><summary>How the refund is worked out</summary><table class="sm"><tbody>
-  <tr><td>Amount paid</td><td class="num"></td><td class="num">${rm(p.paid)}</td></tr>
-  ${p.bd.map(x=>`<tr><td>Less: ${esc(x.cat)}${x.n?`<div class="muted small">${esc([...new Set(x.items)].slice(0,6).join(', '))}${x.n>6?'…':''}</div>`:''}</td><td class="num muted small">${x.amt?`${rm(x.amt)} ÷ ${p.heads}`:'none yet'}</td><td class="num">${x.amt?'(' + rm(x.share) + ')':'—'}</td></tr>`).join('')}
-  ${p.capped?`<tr><td colspan="3" class="muted">Capped at what they paid (${rm(p.paid)}).</td></tr>`:''}
-  <tr class="total"><td>Refund</td><td></td><td class="num">${rm(p.refund)}</td></tr></tbody></table>
-  <div class="muted">Only flights, accommodation and ground transport (all "Transport -" items: vehicle rental, Grab/taxi, petrol, toll, mileage, parking, car wash) are non-refundable, shared by the ${p.heads} people they were booked for. Meals, love gifts and everything else are refunded.</div></details>`}
-// Withdrawals in Finance: one card per person, fits a phone screen with no sideways scrolling
+  return {paid,nonrec:Math.round(nonrec*100)/100,refund,out:w.choice==='-'?0:refund,est,basis,bd,heads,adj,capped:bd.length&&heads&&bd.reduce((a,x)=>a+x.share,0)>paid+0.005,donate}}
 function wBreakList(p){if(!p.bd||!p.bd.length)return '';const m=v=>'RM'+m2(v);
   return `<ul class="wbl"><li><span>Amount paid</span><b>${m(p.paid)}</b></li>
-  ${p.bd.map(x=>`<li><span>Less: ${esc(x.cat)}${x.n?`<small>${esc([...new Set(x.items)].slice(0,5).join(', '))}${x.n>5?'…':''} · ${m(x.amt)} ÷ ${p.heads}</small>`:'<small>none recorded</small>'}</span><b>${x.amt?'('+m(x.share)+')':'—'}</b></li>`).join('')}
+  ${p.bd.map(x=>x.extra?`<li class="man"><span>${x.type==='add'?'Add back':'Less'}: ${esc(x.cat)}<small>Added by ${esc((p.adj&&p.adj.by)||'Accounts')}</small></span><b>${x.type==='add'?'+'+m(-x.share):'('+m(x.share)+')'}</b></li>`
+    :`<li class="${x.manual?'man':''}"><span>Less: ${esc(x.cat)}${x.manual?`<small>Edited by ${esc((p.adj&&p.adj.by)||'Accounts')} (calculated ${m(x.calc)})</small>`:x.n?`<small>${esc([...new Set(x.items)].slice(0,5).join(', '))}${x.n>5?'…':''} · ${m(x.amt)} ÷ ${p.heads}</small>`:'<small>none recorded</small>'}</span><b>${x.share?'('+m(x.share)+')':'—'}</b></li>`).join('')}
   ${p.capped?`<li><span><small>Capped at what they paid</small></span><b></b></li>`:''}
   <li class="tot"><span>${p.donate?'Donated':'Refund'}</span><b>${m(p.refund)}</b></li></ul>
-  <p class="small muted">Only flights, accommodation and ground transport are non-refundable, shared by the ${p.heads} people they were booked for. Everything else is refunded.</p>`}
+  <div class="wrule"><div class="no"><b>Not refunded</b><span>Flights · Accommodation · Ground transport</span><small>Their share, split among the ${p.heads} people these were booked for</small></div><div class="yes"><b>Refunded</b><span>Everything else</span><small>Meals, love gifts, ministry materials and other costs</small></div></div>`}
+// Accounts can change any line, the amount paid, and add their own lines (deduct or add back)
+function vWdAdjust(t,w){const p=wPropose(t,{...w,adj:null}),a=w.adj||{},nm=(REG(w.pid)||{}).name||'',ex=(a.extra&&a.extra.length?a.extra:[]).concat([{label:'',amount:'',type:'less'}]);
+  const lineIn=(x,i)=>{const v=(a.lines||[])[i];return `<div class="adjrow"><label for="adl${i}">${esc(x.cat)}<small>Calculated: RM${m2(x.calc||0)}${x.n?` (RM${m2(x.amt)} ÷ ${p.heads})`:''}</small></label><input class="inp" id="adl${i}" name="line${i}" type="number" step="0.01" min="0" placeholder="${m2(x.calc||0)}" value="${v===null||v===undefined||v===''?'':esc(v)}"></div>`};
+  const exIn=(x,i)=>`<div class="adjex"><select class="inp" name="xtype${i}" aria-label="Deduct or add back"><option value="less" ${x.type!=='add'?'selected':''}>Deduct</option><option value="add" ${x.type==='add'?'selected':''}>Add back</option></select><input class="inp" name="xlabel${i}" placeholder="What for, e.g. Visa fee" value="${esc(x.label||'')}"><input class="inp" name="xamt${i}" type="number" step="0.01" min="0" placeholder="RM" value="${esc(x.amount||'')}"></div>`;
+  return `<div class="sheethead"><div><h2>Edit refund amounts</h2><p class="sub">${esc(nm)} · ${esc(t.dest)} ${yearOf(t)}</p></div><button class="x" data-act="closebtn" aria-label="Close">×</button></div>
+  <form data-form="wdadj" data-id="${t.id}" data-w="${w.id}" class="adjform">
+   <div class="adjrow"><label for="adpaid">Amount paid<small>${+w.paid>0?'Entered':'Assumed from trip fee or payments'}</small></label><input class="inp" id="adpaid" name="paid" type="number" step="0.01" min="0" value="${esc(+w.paid>0?w.paid:p.paid)}"></div>
+   <p class="small muted" style="margin:10px 0 4px">Non-refundable lines. Leave a box empty to use the calculated amount.</p>
+   ${p.bd.map(lineIn).join('')}
+   <p class="small muted" style="margin:14px 0 4px">Other lines (optional)</p><div id="adjex">${ex.map(exIn).join('')}</div>
+   <button type="button" class="link small" data-act="adjaddrow">+ Add another line</button>
+   <label for="adnote" style="margin-top:12px;display:block">Note <small>why it was changed (shows on the card and in Access History)</small></label><input class="inp" id="adnote" name="note" value="${esc(a.note||'')}" placeholder="e.g. Airline refunded part of the ticket">
+   <div class="row" style="margin-top:14px"><button class="btn pri">Save</button>${w.adj?`<button type="button" class="btn" data-act="wdadjreset" data-id="${t.id}" data-w="${w.id}">Go back to calculated amounts</button>`:''}</div>
+  </form>`}
 function wdCard(t,w){const p=wPropose(t,w),posted=w.posted==='Yes',nm=(REG(w.pid)||{}).name||'—',m=v=>'RM'+m2(v);
   return `<div class="wdc ${posted?'posted':''}">
-   <div class="wdh"><b>${esc(nm)}</b><span class="badge b-grey">Scenario ${esc(w.scenario)}${w.comp==='Yes'?' + D':''}</span>${posted?`<span class="badge b-green">${esc(w.status||'Added')}</span>`:'<span class="badge b-amber">Proposed</span>'}</div>
+   <div class="wdh"><b>${esc(nm)}</b><span class="badge b-grey">Scenario ${esc(w.scenario)}${w.comp==='Yes'?' + D':''}</span>${w.choice&&w.choice!=='-'?`<span class="wchoice ${/donat/i.test(w.choice)?'don':''}">${/donat/i.test(w.choice)?'Donate to Mission Fund':'Refund to participant'}</span>`:''}${posted?`<span class="badge b-green">${esc(w.status||'Added')}</span>`:'<span class="badge b-amber">Proposed</span>'}</div>
    ${w.reason?`<p class="wdr">${esc(w.reason)}</p>`:''}
    <div class="wdsum"><div><span>Paid</span><b>${m(p.paid)}</b></div><i>−</i><div><span>Non-recoverable${p.est&&!posted?' (est.)':''}</span><b>${m(p.nonrec)}</b></div><i>=</i><div class="r"><span>${p.donate?'Donated':'Refund'}</span><b>${m(p.refund)}</b></div></div>
-   ${!posted?`<details class="wdmore"><summary>Show how it's worked out</summary>${(()=>{const b=p.est?(p.basis.split(' · ').slice(1).join(' · ')):p.basis;return b?`<p class="small muted">${esc(b.replace(/^paid amount assumed/,'Paid amount assumed'))}</p>`:''})()}${wBreakList(p)}</details>`:''}
-   <div class="small muted">Choice: ${esc(w.choice||'—')}</div></div>`}
+   ${!posted&&can('edit')?`<div class="row"><button class="btn sm" data-act="wdadj" data-id="${t.id}" data-w="${w.id}">Edit amounts</button>${p.adj?`<span class="badge b-blue">Adjusted by ${esc(p.adj.by||'Accounts')}</span>`:''}</div>`:''}
+   ${!posted?`<details class="wdmore" ${p.adj?'open':''}><summary>Show how it's worked out</summary>${(()=>{const b=p.est?(p.basis.split(' · ').slice(1).join(' · ')):p.basis.replace(/^Scenario B: .*?(?= · |$)/,'');return b?`<p class="small muted">${esc(b.replace(/^paid amount assumed/,'Paid amount assumed'))}</p>`:''})()}${wBreakList(p)}</details>`:''}
+</div>`}
 function wdPanel(t){const W=DB.withdrawals.filter(w=>w.trip===t.id);if(!W.length)return '';const open=W.filter(w=>w.posted!=='Yes'),ended=new Date(t.end)<TODAY,ed=can('edit');
   const tot=open.reduce((a,w)=>a+wPropose(t,w).out,0);
   return `<div class="panel wdp ${open.length?'':'done'}"><div class="stephead"><h2 style="margin:0">Withdrawals ${open.length?`<span class="badge b-amber">${open.length} not yet in entries</span>`:'<span class="badge b-green">added to entries</span>'}</h2>
@@ -1552,10 +1580,9 @@ function tFinance(t){
    <td><span class="badge ${l.status==='Paid'||l.status==='Claimed'?'b-green':l.status==='Reserved'?'b-blue':'b-amber'}">${esc(l.status)}</span></td><td class="num">${isXfer(l)?`<span class="xfer" title="Moved from the church account to the treasurer. Not new money, so the balance doesn't change.">⇄ ${rm(l.amount)}</span>`:l.dir==='in'?rm(l.amount):''}</td><td class="num">${l.dir==='out'?rm(l.amount):''}</td><td class="num balc"><b>${run[l.id]===null?'<span class="muted">reserved</span>':rm(run[l.id])}</b></td>${ro?`<td><button class="link small" data-act="ledger" data-id="${t.id}" data-l="${l.id}">Edit</button></td>`:''}</tr>`).join('')||'<tr><td colspan="9" class="empty">No entries.</td></tr>'}
   </tbody></table></div><p class="small muted" style="margin:10px 0 0">Balance runs in date order across all entries. Reserved bookings are not counted until paid. ⇄ = funds handed from the church to a treasurer: shown for the record, but not added to Money in.</p></div>
   ${wdPanel(t)}
-  <div class="grid2" style="margin-top:20px"><div class="stack">${closePanel}<div class="panel"><h2>Spending by category</h2>${Object.keys(byCat).length?Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([c,a])=>`<div class="catbar"><span>${esc(c)}</span><span class="bar"><i style="width:${a/max*100}%"></i></span><span class="small">${rm(a)}</span></div>`).join(''):'<p class="muted">No spending yet.</p>'}</div></div>
-  <div class="stack"><div class="panel"><h2>Meals</h2><p class="small">${t.mealMode==='Allowance'?`Allowance per person: breakfast ${rm(t.mealB)}, lunch ${rm(t.mealL)}, dinner ${rm(t.mealD)}. Participants sign each time they receive cash: <button class="link small" data-act="printmeals" data-id="${t.id}">print daily sign sheets</button> · <button class="link small" data-act="form" data-f="meals">blank sheet ↓</button>.`:'Treasurers pay the actual bill.'} <button class="link small" data-act="goto" data-id="${t.id}" data-tab="workflow" data-f="all" data-s="2">Change in Planning</button></p></div>
-  <div class="panel"><h2>${closed?'Final statement':'Running position'}</h2><p class="small">Money in ${rm(f.inn)} − spent ${rm(f.spent)} − reserved ${rm(f.reserved)} − set aside for withdrawals ${rm(f.wOut)} = <b>${rm(f.balance)}</b>.</p>
-  <p class="small">${closed?`Refund ${rm(f.perHead)} to each of the ${conf(t).length} travellers.`:`If closed today: ${rm(f.perHead)} per traveller.`}</p></div></div></div>`;
+  <div class="grid2" style="margin-top:20px"><div class="stack"><div class="panel"><h2>Spending by category</h2>${Object.keys(byCat).length?Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([c,a])=>`<div class="catbar"><span>${esc(c)}</span><span class="bar"><i style="width:${a/max*100}%"></i></span><span class="small">${rm(a)}</span></div>`).join(''):'<p class="muted">No spending yet.</p>'}</div><div class="panel"><h2>Meals</h2><p class="small">${t.mealMode==='Allowance'?`Allowance per person: breakfast ${rm(t.mealB)}, lunch ${rm(t.mealL)}, dinner ${rm(t.mealD)}. Participants sign each time they receive cash: <button class="link small" data-act="printmeals" data-id="${t.id}">print daily sign sheets</button> · <button class="link small" data-act="form" data-f="meals">blank sheet ↓</button>.`:'Treasurers pay the actual bill.'} <button class="link small" data-act="goto" data-id="${t.id}" data-tab="workflow" data-f="all" data-s="2">Change in Planning</button></p></div></div>
+  <div class="stack">  <div class="panel"><h2>${closed?'Final statement':'Running position'}</h2><p class="small">Money in ${rm(f.inn)} − spent ${rm(f.spent)} − reserved ${rm(f.reserved)} − set aside for withdrawals ${rm(f.wOut)} = <b>${rm(f.balance)}</b>.</p>
+  <p class="small">${closed?`Refund ${rm(f.perHead)} to each of the ${conf(t).length} travellers.`:`If closed today: ${rm(f.perHead)} per traveller.`}</p></div>${closePanel}</div></div>`;
 }
 function tWithdraw(t){
   const W=DB.withdrawals.filter(w=>w.trip===t.id);
@@ -1564,7 +1591,7 @@ function tWithdraw(t){
   <details class="panel flow" open><summary>Withdrawal process</summary><div class="flowwrap">${FLOW_WD}</div></details>
   <div class="panel"><div class="stephead"><h2>Withdrawals for this trip</h2>${can('edit')?`<button class="btn sm pri" data-act="withdraw" data-id="${t.id}">Record withdrawal</button>`:''}</div>
   <div class="tbl"><table class="policy"><thead><tr><th>Name</th><th>Notified</th><th>Scenario</th><th>Reason</th><th class="num">Amount paid</th><th class="num">Non-recoverable</th><th class="num">Refund</th><th>Choice</th><th>Status</th>${can('edit')?'<th></th>':''}</tr></thead><tbody>
-  ${W.map(w=>`<tr><td>${esc((REG(w.pid)||{}).name||'—')}</td><td>${fd(w.date)}</td><td><b>${esc(w.scenario)}${w.comp==='Yes'?' + D':''}</b></td><td class="small">${esc(w.reason)}${w.posted!=='Yes'?wBreak(wPropose(t,w)):''}</td>${(()=>{const p=wPropose(t,w);return `<td class="num">${rm(p.paid)}</td><td class="num">${rm(p.nonrec)}${p.est&&w.posted!=='Yes'?' <span class="badge b-grey">est.</span>':''}</td><td class="num"><b>${rm(p.refund)}</b></td>`})()}<td>${esc(w.choice)}</td><td>${w.posted==='Yes'?esc(w.status):'<span class="badge b-amber">Proposed</span>'}</td>${can('edit')?`<td><button class="link small" data-act="withdraw" data-id="${t.id}" data-w="${w.id}">Edit</button></td>`:''}</tr>`).join('')||'<tr><td colspan="10" class="empty">No one has withdrawn from this trip.</td></tr>'}
+  ${W.map(w=>`<tr><td>${esc((REG(w.pid)||{}).name||'—')}</td><td>${fd(w.date)}</td><td><b>${esc(w.scenario)}${w.comp==='Yes'?' + D':''}</b></td><td class="small">${esc(w.reason)}${w.posted!=='Yes'?`<details class="wdmore"><summary>How the refund is worked out</summary>${wBreakList(wPropose(t,w))}</details>${can('edit')?`<button class="link small" data-act="wdadj" data-id="${t.id}" data-w="${w.id}">Edit amounts</button>`:''}`:''}</td>${(()=>{const p=wPropose(t,w);return `<td class="num">${rm(p.paid)}</td><td class="num">${rm(p.nonrec)}${p.est&&w.posted!=='Yes'?' <span class="badge b-grey">est.</span>':''}</td><td class="num"><b>${rm(p.refund)}</b></td>`})()}<td>${esc(w.choice)}</td><td>${w.posted==='Yes'?esc(w.status):'<span class="badge b-amber">Proposed</span>'}</td>${can('edit')?`<td><button class="link small" data-act="withdraw" data-id="${t.id}" data-w="${w.id}">Edit</button></td>`:''}</tr>`).join('')||'<tr><td colspan="10" class="empty">No one has withdrawn from this trip.</td></tr>'}
   ${W.length?`<tr class="total"><td colspan="4">Total</td><td class="num">${rm(W.reduce((a,w)=>a+wPropose(t,w).paid,0))}</td><td class="num">${rm(W.reduce((a,w)=>a+wPropose(t,w).nonrec,0))}</td><td class="num">${rm(W.reduce((a,w)=>a+wPropose(t,w).refund,0))}</td><td colspan="${can('edit')?3:2}"></td></tr>`:''}
   </tbody></table></div></div>`;
 }
@@ -1981,6 +2008,9 @@ document.addEventListener('click',async e=>{
     case 'newtrip':modal(vTripForm(),true);break;
     case 'edittrip':modal(vTripForm(T(d.id)),true);break;
     case 'ledger':modal(vLedgerForm(T(d.id),d.l?DB.ledger.find(l=>l.id===d.l):null),true);break;
+    case 'wdadj':modal(vWdAdjust(T(d.id),DB.withdrawals.find(w=>w.id===d.w)),true);break;
+    case 'adjaddrow':{const box=$('#adjex'),n=box.children.length;box.insertAdjacentHTML('beforeend',`<div class="adjex"><select class="inp" name="xtype${n}" aria-label="Deduct or add back"><option value="less">Deduct</option><option value="add">Add back</option></select><input class="inp" name="xlabel${n}" placeholder="What for"><input class="inp" name="xamt${n}" type="number" step="0.01" min="0" placeholder="RM"></div>`);break}
+    case 'wdadjreset':{const t=T(d.id),w=DB.withdrawals.find(x=>x.id===d.w);if(!confirm('Remove the manual changes and use the calculated amounts again?'))break;w.adj='';save();log('Withdrawal amounts reset',`${(REG(w.pid)||{}).name||''} (${t.dest} ${yearOf(t)})`);closeModal();render();break}
     case 'rmledger':if(confirm('Delete this entry?')){const x=DB.ledger.find(l=>l.id===d.l),tt=x&&T(x.trip);DB.ledger=DB.ledger.filter(l=>l.id!==d.l);save();if(x)log('Deleted finance entry',`${tt?tt.dest+' '+yearOf(tt):x.trip}: ${x.cat} RM${m2(x.amount)} · ${x.desc||''} (${fd(x.date)})`);closeModal();render()}break;
     case 'withdraw':closeModal();modal(vWithdrawForm(T(d.id),d.w?DB.withdrawals.find(w=>w.id===d.w):null,d.p),true);break;
     case 'rmwd':if(confirm('Delete this withdrawal?')){const w=DB.withdrawals.find(x=>x.id===d.w);if(w&&REG(w.pid))REG(w.pid).status='Confirmed';DB.withdrawals=DB.withdrawals.filter(x=>x.id!==d.w);save();closeModal();render()}break;
@@ -2075,6 +2105,15 @@ document.addEventListener('submit',async e=>{
     if(f.dataset.l){const old=DB.ledger.find(l=>l.id===f.dataset.l),ch=ledgerDiff(old,rec);Object.assign(old,rec,{changed:stamp,changedBy:who});save();
       log('Edited finance entry',`${t.dest} ${yearOf(t)}: ${old.desc||old.cat} — ${ch||'no change'}`)}
     else{DB.ledger.push({id:uid(),...rec,enteredBy:who,source:'App',added:stamp});save();log('Added finance entry',`${t.dest} ${yearOf(t)}: ${v.cat} RM${m2(v.amount)} · ${v.desc}`)}closeModal();render();return}
+  if(k==='wdadj'){const t=T(f.dataset.id),w=DB.withdrawals.find(x=>x.id===f.dataset.w),before=wPropose(t,w);
+    const fd2=new FormData(f),g=n=>fd2.get(n),lines=NR_GROUPS.map((_,i)=>{const v=g('line'+i);return v===null||v===''?null:+v}),extra=[];
+    for(let i=0;g('xlabel'+i)!==null;i++){const amt=+g('xamt'+i)||0,lab=String(g('xlabel'+i)||'').trim();if(amt)extra.push({label:lab||'Other',amount:Math.round(amt*100)/100,type:g('xtype'+i)==='add'?'add':'less'})}
+    const paidNew=+g('paid')||0,note=String(g('note')||'').trim();
+    if(paidNew&&Math.abs(paidNew-before.paid)>0.004)w.paid=paidNew;
+    w.adj=(lines.some(v=>v!==null)||extra.length||note)?{lines,extra,note,by:(me()||{}).name||'',at:nowStamp()}:'';
+    const after=wPropose(t,w);save();
+    log('Edited withdrawal amounts',`${(REG(w.pid)||{}).name||''} (${t.dest} ${yearOf(t)}): Paid RM${m2(before.paid)} → RM${m2(after.paid)} · Non-recoverable RM${m2(before.nonrec)} → RM${m2(after.nonrec)} · Refund RM${m2(before.refund)} → RM${m2(after.refund)}${note?' · Note: '+note:''}`);
+    closeModal();render();toast('Refund updated: RM'+m2(after.refund));return}
   if(k==='withdraw'){const t=T(f.dataset.id);const rec={trip:t.id,pid:v.pid,date:v.date,scenario:v.scenario,comp:v.comp,reason:v.reason,paid:num(v.paid),nonrec:num(v.nonrec),fee:0,choice:v.choice,status:v.status};if(!(+v.paid>0))rec.paid='';
     if(f.dataset.w)Object.assign(DB.withdrawals.find(w=>w.id===f.dataset.w),rec);else DB.withdrawals.push({id:uid(),...rec});REG(v.pid).status='Withdrawn';save();log('Recorded withdrawal',`${REG(v.pid).name} (${t.dest} ${yearOf(t)})`);closeModal();go({trip:t.id,tab:'withdrawals'});return}
   if(k==='trip'){let id=f.dataset.id;const data={dest:v.dest.trim(),country:v.country.trim(),overseas:v.overseas==='1',start:v.start,end:v.end,fee:num(v.fee),deposit:num(v.deposit),status:v.status,cancelReason:v.status==='Cancelled'?v.cancelReason:'',formCode:(v.formCode||'').trim()};
