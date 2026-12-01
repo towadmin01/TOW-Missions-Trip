@@ -637,6 +637,11 @@ const CLOSEOUT_CATS=['Donation to church','Donation to Mission Fund','Surplus re
 const OUT_CATS=[...EXP_CATS,...CLOSEOUT_CATS];
 // Older category names are shown with the new names
 // Local date-time stamp for when an entry was added or changed, e.g. 2026-12-01 13:35
+// What changed in a finance entry, written as "Category: Others → Transport - Petrol · Amount: RM106.15 → RM108.40"
+function ledgerDiff(a,b){const L={date:'Date',dir:'In/Out',cat:'Category',desc:'Description',amount:'Amount',paidBy:'Paid by',status:'Status',pid:'Participant',ref:'Reference',receipt:'Receipt',split:'For'};
+  const show=(k,v)=>k==='amount'?'RM'+m2(v):k==='date'?fd(v):k==='pid'?((REG(v)||{}).name||'—'):k==='split'?(Array.isArray(v)&&v.length?v.map(id=>(REG(id)||{}).name||id).join(', '):'everyone'):(v===''||v==null?'—':String(v));
+  const same=(k,x,y)=>k==='amount'?Math.abs((+x||0)-(+y||0))<0.005:k==='split'?JSON.stringify(Array.isArray(x)?x:[])===JSON.stringify(Array.isArray(y)?y:[]):String(x??'')===String(y??'');
+  return Object.keys(L).filter(k=>k in b&&!same(k,a[k],b[k])).map(k=>`${L[k]}: ${show(k,a[k])} → ${show(k,b[k])}`).join(' · ')}
 const nowStamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`};
 const fStamp=x=>{if(!x)return '';const [d,tm]=String(x).split(' ');return fd(d)+(tm?', '+tm:'')};
 const CAT_RENAME={'Luggage':'Flights - Additional luggage','Transport - vehicle rental':'Transport - Vehicle rental','Transport - taxi/Grab':'Transport - Grab/Taxi','Transport - petrol, toll & mileage':'Transport - Petrol','Meals - allowance':'Meals - Allowance','Meals - actual bill':'Meals - Actual bill'};
@@ -1976,7 +1981,7 @@ document.addEventListener('click',async e=>{
     case 'newtrip':modal(vTripForm(),true);break;
     case 'edittrip':modal(vTripForm(T(d.id)),true);break;
     case 'ledger':modal(vLedgerForm(T(d.id),d.l?DB.ledger.find(l=>l.id===d.l):null),true);break;
-    case 'rmledger':if(confirm('Delete this entry?')){DB.ledger=DB.ledger.filter(l=>l.id!==d.l);save();closeModal();render()}break;
+    case 'rmledger':if(confirm('Delete this entry?')){const x=DB.ledger.find(l=>l.id===d.l),tt=x&&T(x.trip);DB.ledger=DB.ledger.filter(l=>l.id!==d.l);save();if(x)log('Deleted finance entry',`${tt?tt.dest+' '+yearOf(tt):x.trip}: ${x.cat} RM${m2(x.amount)} · ${x.desc||''} (${fd(x.date)})`);closeModal();render()}break;
     case 'withdraw':closeModal();modal(vWithdrawForm(T(d.id),d.w?DB.withdrawals.find(w=>w.id===d.w):null,d.p),true);break;
     case 'rmwd':if(confirm('Delete this withdrawal?')){const w=DB.withdrawals.find(x=>x.id===d.w);if(w&&REG(w.pid))REG(w.pid).status='Confirmed';DB.withdrawals=DB.withdrawals.filter(x=>x.id!==d.w);save();closeModal();render()}break;
     case 'mkteams':{const t=T(d.id),c=conf(t);const find=n=>(c.find(r=>r.name===n)||{}).id||'';DB.teams[t.id]=[{id:uid(),name:'Team 1',leader:find(t.pic),treasurer:''},{id:uid(),name:'Team 2',leader:find(t.apic),treasurer:''}];save();render();break}
@@ -2067,7 +2072,9 @@ document.addEventListener('submit',async e=>{
   if(k==='pay'){const r=REG(f.dataset.id);DB.ledger.push({id:uid(),trip:r.trip,date:v.date,dir:'in',cat:'Participant contribution',desc:'Payment',amount:num(v.amount),pid:r.id,paidBy:'',status:'Paid',ref:v.ref});save();log('Recorded payment',`${r.name} ${rm(v.amount)}`);modal(vProfile(r.id));render();return}
   if(k==='ledger'){const t=T(f.dataset.id);const rec={trip:t.id,date:v.date,dir:v.dir,cat:v.cat,desc:v.desc,amount:num(v.amount),pid:v.pid||'',paidBy:v.dir==='out'?v.paidBy:'',status:v.dir==='out'?v.status:'Paid',ref:v.ref||'',receipt:v.receipt||'',split:(()=>{const fl=f.querySelector('.forlist');if(!fl||fl.hidden||v.dir!=='out')return '';return [...f.querySelectorAll('input[name=sp]:checked')].map(x=>x.value)})()};
     const who=(me()||{}).name||'',stamp=nowStamp();
-    if(f.dataset.l)Object.assign(DB.ledger.find(l=>l.id===f.dataset.l),rec,{changed:stamp,changedBy:who});else DB.ledger.push({id:uid(),...rec,enteredBy:who,source:'App',added:stamp});save();log(f.dataset.l?'Edited finance entry':'Added finance entry',`${t.dest} ${yearOf(t)}: ${v.cat} ${rm(v.amount)} · ${v.desc}`);closeModal();render();return}
+    if(f.dataset.l){const old=DB.ledger.find(l=>l.id===f.dataset.l),ch=ledgerDiff(old,rec);Object.assign(old,rec,{changed:stamp,changedBy:who});save();
+      log('Edited finance entry',`${t.dest} ${yearOf(t)}: ${old.desc||old.cat} — ${ch||'no change'}`)}
+    else{DB.ledger.push({id:uid(),...rec,enteredBy:who,source:'App',added:stamp});save();log('Added finance entry',`${t.dest} ${yearOf(t)}: ${v.cat} RM${m2(v.amount)} · ${v.desc}`)}closeModal();render();return}
   if(k==='withdraw'){const t=T(f.dataset.id);const rec={trip:t.id,pid:v.pid,date:v.date,scenario:v.scenario,comp:v.comp,reason:v.reason,paid:num(v.paid),nonrec:num(v.nonrec),fee:0,choice:v.choice,status:v.status};if(!(+v.paid>0))rec.paid='';
     if(f.dataset.w)Object.assign(DB.withdrawals.find(w=>w.id===f.dataset.w),rec);else DB.withdrawals.push({id:uid(),...rec});REG(v.pid).status='Withdrawn';save();log('Recorded withdrawal',`${REG(v.pid).name} (${t.dest} ${yearOf(t)})`);closeModal();go({trip:t.id,tab:'withdrawals'});return}
   if(k==='trip'){let id=f.dataset.id;const data={dest:v.dest.trim(),country:v.country.trim(),overseas:v.overseas==='1',start:v.start,end:v.end,fee:num(v.fee),deposit:num(v.deposit),status:v.status,cancelReason:v.status==='Cancelled'?v.cancelReason:'',formCode:(v.formCode||'').trim()};
