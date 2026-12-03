@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#b5985a">
-<title>TOW Mission Report</title>
+<title>TOW Missions Trip Report</title>
 <style>
 :root{--bg:#f5f5f1;--surface:#fff;--ink:#26251f;--muted:#69665a;--line:#e1ded2;--gold:#b5985a;--gold-ink:#7a6230;--gold-soft:#f5eedf;--green:#2f7a55;--green-soft:#e2f0e8;--red:#b0432f;--red-soft:#f8e4df;--amber:#9a6a00;--amber-soft:#fbefd2;
   box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -78,7 +78,7 @@ let API=BACKEND_URL;try{if(P.get('api'))API=atob(P.get('api'))}catch(e){}
 const DK='towr-'+KEY+'-draft';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fd=d=>{if(!d)return '';const x=new Date(String(d).slice(0,10)+'T00:00:00');return isNaN(x)?d:x.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})};
-// same questions as the Mission report tab in the app
+// same questions as the Missions Trip report tab in the app
 const SECTIONS=[['About the trip',[['summary','Trip summary','A short overview and the overall purpose of the ministry',1],['activities','Ministry activities conducted','What the team did each day, programmes, outreach, services',1],['impact','Ministry impact / outcomes','Results, people reached, salvations, follow-ups',1],['resources','Resources / supplies used','',1]]],
  ['Looking back',[['challenges','Challenges encountered','',1],['lessons','Key lessons learned','',1],['suggestions','Suggestions for future trips','',1],['followup','Support or follow-up needed','',1],['reflections','Reflections & testimonies','Stories and testimonies from the team',1]]],
  ['Photos & videos',[['mediaPic','Media PIC','Who is collecting the photos and videos',0],['mediaMethod','Submission method','e.g. shared via link or USB drive',0]]],
@@ -96,7 +96,7 @@ function form(){const v={};KEYS.forEach(k=>{const el=document.getElementById('f-
 function writeDraft(){try{localStorage.setItem(DK,JSON.stringify({v:form(),at:Date.now()}))}catch(e){}}
 function readDraft(){try{return JSON.parse(localStorage.getItem(DK)||'null')}catch(e){return null}}
 function dropDraft(){try{localStorage.removeItem(DK)}catch(e){}}
-function render(){const app=$('#app'),hd=`<header><img src="${LOGO}" alt=""><b>Mission Report</b></header>`;
+function render(){const app=$('#app'),hd=`<header><img src="${LOGO}" alt=""><b>Missions Trip Report</b></header>`;
   if(!API||!KEY){app.innerHTML=hd+'<div class="warn">This link is incomplete. Please ask the church office to send it again.</div>';return}
   if(err&&!info){app.innerHTML=hd+`<div class="warn">${esc(err)}</div>`;return}
   if(!info){app.innerHTML=hd+'<p class="note">Loading…</p>';return}
@@ -116,7 +116,7 @@ function render(){const app=$('#app'),hd=`<header><img src="${LOGO}" alt=""><b>M
 async function send(submit){if(busy)return;if(!navigator.onLine){writeDraft();pill('No connection. Your report is kept on this phone; please try again when online','warn',4000);return}
   busy=true;writeDraft();pill(submit?'Submitting the report…':'Saving…','busy');
   try{const j=await call({action:'rSave',trip:TRIP,key:KEY,report:form(),submit,name:($('#f-prepared')||{}).value||''});rep=j.report||rep;dropDraft();
-    justSent=submit?'Thank you! Your mission report has been submitted to the church office.':'';pill(submit?'Report submitted':'Saved. You can come back and finish later','ok',2600);render();if(submit)scrollTo(0,0)}
+    justSent=submit?'Thank you! Your missions trip report has been submitted to the church office.':'';pill(submit?'Report submitted':'Saved. You can come back and finish later','ok',2600);render();if(submit)scrollTo(0,0)}
   catch(e){pill(/fetch|network|load failed/i.test(e.message)||e instanceof TypeError?'Not sent (no connection). Kept on this phone; please try again':'Not saved: '+e.message,'err')}
   busy=false}
 addEventListener('beforeunload',e=>{if(readDraft()){e.preventDefault();e.returnValue=''}});

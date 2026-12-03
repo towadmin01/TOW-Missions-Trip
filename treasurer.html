@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#b5985a">
-<title>TOW Mission Entries</title>
+<title>TOW Missions Trip Entries</title>
 <style>
 :root{--bg:#f5f5f1;--surface:#fff;--ink:#26251f;--muted:#69665a;--line:#e1ded2;--gold:#b5985a;--gold-ink:#7a6230;--gold-soft:#f5eedf;--green:#2f7a55;--green-soft:#e2f0e8;--red:#b0432f;--red-soft:#f8e4df;--amber:#9a6a00;--amber-soft:#fbefd2;
   box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -131,7 +131,7 @@ function render(){
   const app=$('#app');
   // keep whatever is half-typed when the page refreshes itself (auto-sync every 30s)
   const keep=$('#ef')&&!fill?['dt','ct','ds','am','pb'].reduce((o,k)=>{const el=$('#'+k);if(el)o[k]=el.value;return o},{}):null,keepDir=formDir;
-  const head=`<header><img src="${LOGO}" alt=""><b>TOW Mission Entries</b></header>
+  const head=`<header><img src="${LOGO}" alt=""><b>TOW Missions Trip Entries</b></header>
    <div class="trip">${S.info?esc(S.info.title):esc(TRIP)} <span class="net ${navigator.onLine?'on':'off'}">${navigator.onLine?'Online':'Offline: entries are kept on this phone'}</span></div>`;
   if(!TRIP||!KEY||!API){app.innerHTML=head+'<div class="warn">This link is incomplete. Ask the trip PIC for the treasurer link again.</div>';return}
   if(msg&&/turned off|not valid|cancelled|closed/i.test(msg)){app.innerHTML=head+`<div class="warn">${esc(msg)}</div>`;return}
