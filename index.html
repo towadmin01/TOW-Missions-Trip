@@ -548,6 +548,8 @@ main{--acc:var(--ol-ink);--acc-soft:var(--ol-soft)}.panel.sec{border-top:3px sol
 .adjform .adjex{display:grid;grid-template-columns:120px 1fr 110px;gap:8px;margin-bottom:8px}
 .wbl li.man{background:var(--blue-soft);margin:0 -6px;padding:6px}.wbl li.man small{color:var(--blue)}
 @media (max-width:480px){.adjform .adjrow{grid-template-columns:1fr 110px}.adjform .adjex{grid-template-columns:1fr 1fr}.adjform .adjex input[name^=xlabel]{grid-column:1/-1;order:-1}}
+
+.rlink{border-left:3px solid var(--teal)}.rlrow{display:flex;gap:8px}.rlrow input{flex:1;min-width:0;font-size:13px}
 </style>
 </head>
 <body>
@@ -877,6 +879,20 @@ function closeChecks(t){const out=[],f=finance(t),r=DB.reports[t.id]||{};
   if(n)out.push({text:`${n} checklist item${n>1?'s':''} not done`,go:{tab:'workflow',s:first}});
   return out}
 function tUrl(t,key){const base=location.href.split('?')[0].split('#')[0].replace(/[^/]*$/,'');return `${base}treasurer.html?trip=${encodeURIComponent(t.id)}&key=${key}&api=${encodeURIComponent(btoa(BE()))}`}
+// Mission report link: the PIC fills in the report on report.html without signing in
+function rUrl(t){const k=(P(t).reportKey||{}).key,base=location.href.split('?')[0].split('#')[0].replace(/[^/]*$/,'');return `${base}report.html?trip=${encodeURIComponent(t.id)}&key=${k}&api=${encodeURIComponent(btoa(BE()))}`}
+const newKey=()=>{const a=new Uint8Array(15);crypto.getRandomValues(a);return [...a].map(b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('')};
+function rLinkMsg(t){return [`*TOW Missions Trip*`,`*Mission report: ${t.dest} ${yearOf(t)}*`,'',`Hi ${firstName(t.pic)||'there'},`,'',
+  'Thank you for leading the trip! Please fill in the mission report using this link. No sign-in is needed, and you can save and come back to it anytime:','',rUrl(t),'',
+  `Please submit it by *${fd(closeBy(t))}*.`,'','Thank you and God bless!','_TOW Missions Admin_'].join('\n')}
+function reportLinkPanel(t){if(!can('edit')||!BE())return '';const rk=P(t).reportKey||{},on=rk.key&&rk.active,d=DB.reports[t.id]||{};
+  const num=waNum(t,t.pic);
+  return `<div class="panel rlink"><div class="stephead"><h2 style="margin:0">Report link for the PIC</h2>${on?'<span class="badge b-green">On</span>':'<span class="badge b-grey">Off</span>'}</div>
+  <p class="small">${on?`Send this link to ${esc(t.pic||'the PIC')}. They can fill in the report without signing in, save it, and come back to it. What they type shows up here.`:'Create a private link so the PIC can fill in this report straight away, without signing in.'}</p>
+  ${on?`<div class="rlrow"><input class="inp" readonly value="${esc(rUrl(t))}" onclick="this.select()" aria-label="Report link"><button class="btn sm" data-act="rlcopy" data-id="${t.id}">Copy</button></div>
+   <div class="row" style="margin-top:10px"><a class="btn sm pri" href="https://wa.me/${num}?text=${encodeURIComponent(rLinkMsg(t))}" target="_blank" rel="noopener">WhatsApp to ${esc(firstName(t.pic)||'PIC')}</a><button class="link small" data-act="rloff" data-id="${t.id}">Turn off link</button></div>
+   <p class="small muted" style="margin:10px 0 0">${d.submitted?`Submitted ${fd(d.submitted)}.`:'Not submitted yet.'} The link stops working once the trip is closed.</p>`
+  :`<button class="btn pri sm" data-act="rlon" data-id="${t.id}">${rk.key?'Turn the link back on':'Create report link'}</button>`}</div>`}
 function tLinks(t){if(t.tKey&&!(t.tLinks||[]).length){t.tLinks=[{key:t.tKey,name:'Treasurer',active:true,created:''}];t.tKey=''}if(!Array.isArray(t.tLinks))t.tLinks=[];return t.tLinks}
 function phase(t){if(isCancelled(t))return 'cancelled';if(isClosed(t))return 'closed';if(new Date(t.end)<TODAY)return 'pending';return 'upcoming'}
 const PHASE={upcoming:['Upcoming & in progress','b-ol'],pending:['Pending close-out','b-amber'],closed:['Closed','b-grey'],cancelled:['Cancelled','b-red']};
@@ -1404,7 +1420,8 @@ function remindMsg(t,s,name){const co=s===8&&ended(t),due=co?closeBy(t):(DB.due[
   const has=k=>left.some(x=>x.key===k),media=(t.media||'').trim(),trip=`${t.dest} ${yearOf(t)}`,hi=`Hi ${firstName(name)||'there'},`,url=appUrl();
   const clean=x=>x.text.replace(/\s+/g,' ').trim();
   if(co){const n=daysSince(t.end),parts=[];let k=0;
-    if(has('c_report'))parts.push(`*${++k}. Post-trip mission report*\nPlease write and submit it in the app (open the trip, then the *Mission report* tab).`);
+    const rk=P(t).reportKey||{};
+    if(has('c_report'))parts.push(`*${++k}. Post-trip mission report*\n`+(rk.key&&rk.active?`Please fill it in here (no sign-in needed):\n${rUrl(t)}`:'Please write and submit it in the app (open the trip, then the *Mission report* tab).'));
     if(has('c_media'))parts.push(`*${++k}. Photos & videos*\nPlease upload them to the trip folder${media?':\n'+media:'.'}`);
     const fin=left.filter(x=>!['c_report','c_media'].includes(x.key));
     if(fin.length)parts.push(`*${++k}. Finance*\n`+fin.map(x=>'- '+clean(x)).join('\n'));
@@ -1597,7 +1614,7 @@ function tWithdraw(t){
 }
 function tReport(t){
   const d=DB.reports[t.id]||{},ro=can('edit')?'':'disabled';
-  return `${forms(['report'])}<div class="panel"><div class="stephead"><h2>Mission report</h2><div class="formsbar" style="margin:0"><button class="link" data-act="printrep" data-id="${t.id}">Print mission report (PDF)</button><button class="link" data-act="print" data-id="${t.id}">Print full trip pack</button></div></div>
+  return `${forms(['report'])}${reportLinkPanel(t)}<div class="panel"><div class="stephead"><h2>Mission report</h2><div class="formsbar" style="margin:0"><button class="link" data-act="printrep" data-id="${t.id}">Print mission report (PDF)</button><button class="link" data-act="print" data-id="${t.id}">Print full trip pack</button></div></div>
   <div class="form">${RFIELDS.map(([k,l,h,full])=>`<div class="${full?'full':''}"><label for="r-${k}">${l} ${h?`<small>${h}</small>`:''}</label>
    ${full?`<textarea id="r-${k}" data-rep="${t.id}|${k}" ${ro}>${esc(d[k]||'')}</textarea>${ro?'':`<div class="aibar"><button class="btn sm" data-act="ai" data-task="grammar" data-k="${k}">Fix grammar</button><button class="btn sm" data-act="ai" data-task="zh" data-k="${k}">Translate to 中文</button><button class="btn sm" data-act="ai" data-task="en" data-k="${k}">Translate to English</button>${S.undo[k]!==undefined?`<button class="link small" data-act="undo" data-k="${k}">Undo</button>`:''}<span class="small muted" id="ai-${k}"></span></div>`}`:`<input id="r-${k}" data-rep="${t.id}|${k}" value="${esc(d[k]||'')}" ${ro}>`}</div>${k==='mediaMethod'?`<div class="full">${mediaBox(t)}</div>`:''}`).join('')}</div>
   <p class="small muted" id="saved" style="min-height:18px;margin:10px 0 0"></p></div>`;
@@ -2008,6 +2025,9 @@ document.addEventListener('click',async e=>{
     case 'newtrip':modal(vTripForm(),true);break;
     case 'edittrip':modal(vTripForm(T(d.id)),true);break;
     case 'ledger':modal(vLedgerForm(T(d.id),d.l?DB.ledger.find(l=>l.id===d.l):null),true);break;
+    case 'rlon':{const t=T(d.id),pl=P(t),rk=pl.reportKey||{};pl.reportKey={key:rk.key||newKey(),active:true,name:t.pic||'',created:rk.created||nowStamp()};save();log('Report link turned on',`${t.dest} ${yearOf(t)}`);render();break}
+    case 'rloff':{const t=T(d.id);if(!confirm('Turn off the report link? The PIC will not be able to open it until you turn it on again.'))break;P(t).reportKey.active=false;save();log('Report link turned off',`${t.dest} ${yearOf(t)}`);render();break}
+    case 'rlcopy':{const t=T(d.id);try{await navigator.clipboard.writeText(rUrl(t));toast('Link copied')}catch(e){toast('Select the link and copy it')}break}
     case 'wdadj':modal(vWdAdjust(T(d.id),DB.withdrawals.find(w=>w.id===d.w)),true);break;
     case 'adjaddrow':{const box=$('#adjex'),n=box.children.length;box.insertAdjacentHTML('beforeend',`<div class="adjex"><select class="inp" name="xtype${n}" aria-label="Deduct or add back"><option value="less">Deduct</option><option value="add">Add back</option></select><input class="inp" name="xlabel${n}" placeholder="What for"><input class="inp" name="xamt${n}" type="number" step="0.01" min="0" placeholder="RM"></div>`);break}
     case 'wdadjreset':{const t=T(d.id),w=DB.withdrawals.find(x=>x.id===d.w);if(!confirm('Remove the manual changes and use the calculated amounts again?'))break;w.adj='';save();log('Withdrawal amounts reset',`${(REG(w.pid)||{}).name||''} (${t.dest} ${yearOf(t)})`);closeModal();render();break}
