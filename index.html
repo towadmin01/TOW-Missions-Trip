@@ -880,8 +880,8 @@ function closeChecks(t){const out=[],f=finance(t),r=DB.reports[t.id]||{};
   return out}
 function tUrl(t,key){const base=location.href.split('?')[0].split('#')[0].replace(/[^/]*$/,'');return `${base}treasurer.html?trip=${encodeURIComponent(t.id)}&key=${key}&api=${encodeURIComponent(btoa(BE()))}`}
 // Mission report link: the PIC fills in the report on report.html without signing in
-function rUrl(t){const k=(P(t).reportKey||{}).key,base=location.href.split('?')[0].split('#')[0].replace(/[^/]*$/,'');return `${base}report.html?trip=${encodeURIComponent(t.id)}&key=${k}&api=${encodeURIComponent(btoa(BE()))}`}
-const newKey=()=>{const a=new Uint8Array(15);crypto.getRandomValues(a);return [...a].map(b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('')};
+function rUrl(t){const k=(P(t).reportKey||{}).key,base=location.href.split('?')[0].split('#')[0].replace(/[^/]*$/,''),slug=`${t.dest} ${yearOf(t)}`.normalize('NFKD').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'');return `${base}report.html?${slug}&k=${k}`}
+const newKey=()=>{const a=new Uint8Array(10);crypto.getRandomValues(a);return [...a].map(b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('')};
 function rLinkMsg(t){return [`*TOW Missions Trip*`,`*Mission report: ${t.dest} ${yearOf(t)}*`,'',`Hi ${firstName(t.pic)||'there'},`,'',
   'Thank you for leading the trip! Please fill in the mission report using this link. No sign-in is needed, and you can save and come back to it anytime:','',rUrl(t),'',
   `Please submit it by *${fd(closeBy(t))}*.`,'','Thank you and God bless!','_TOW Missions Admin_'].join('\n')}
