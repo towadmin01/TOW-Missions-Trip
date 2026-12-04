@@ -551,6 +551,15 @@ main{--acc:var(--ol-ink);--acc-soft:var(--ol-soft)}.panel.sec{border-top:3px sol
 @media (max-width:480px){.adjform .adjrow{grid-template-columns:1fr 110px}.adjform .adjex{grid-template-columns:1fr 1fr}.adjform .adjex input[name^=xlabel]{grid-column:1/-1;order:-1}}
 
 .rlink{border-left:3px solid var(--teal)}.rlrow{display:flex;gap:8px}.rlrow input{flex:1;min-width:0;font-size:13px}
+
+.spill{display:inline-block;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;letter-spacing:.01em;white-space:nowrap}
+.st-up{background:var(--blue-soft);color:var(--blue)}.st-live{background:var(--ol);color:var(--surface)}.st-pend{background:var(--amber-soft);color:var(--amber)}.st-closed{background:var(--green-soft);color:var(--green)}.st-cx{background:var(--red-soft);color:var(--red)}
+.hbar .hl .tstat{display:flex;align-items:center;gap:6px;margin-top:3px}
+.dlico{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--green-soft);color:var(--green);cursor:pointer}.dlico svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
+.dlico:hover{background:var(--green);color:var(--surface)}
+.archbox{margin-top:12px;border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:6px}.archbox .row{gap:8px;flex-wrap:wrap;align-items:center}
+.enthid{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--sunk);border-radius:10px;padding:12px 14px;font-size:14px}
+.enttog{order:2;margin-left:auto}
 </style>
 </head>
 <body>
@@ -973,7 +982,7 @@ function attention(t){
   if(!isUpcoming(t)&&!isClosed(t)){const cc=closeChecks(t);if(!cc.length)out.push({sev:'w',text:'Ready to close: open Finance and close the trip',go:{tab:'finance'}});else cc.forEach(c=>out.push({sev:'w',text:'To close: '+c.text,go:c.go}))}
   return out;
 }
-function statusBadge(t){if(isCancelled(t))return '<span class="badge b-red">Cancelled</span>';if(isClosed(t))return '<span class="badge b-grey">Closed</span>';let s=curStage(t);if(s>=8&&!closeChecks(t).length)return '<span class="badge b-green">Ready to close</span>';if(s===9)s=8;return `<span class="badge ${isUpcoming(t)?'b-ol':'b-blue'}">${STAGES[s][0]}</span>`}
+function statusBadge(t){if(isCancelled(t)||isClosed(t))return statusPill(t);if(new Date(t.end)<TODAY&&closeChecks(t).length)return statusPill(t);let s=curStage(t);if(s>=8&&!closeChecks(t).length)return '<span class="badge b-green">Ready to close</span>';if(s===9)s=8;return `<span class="badge ${isUpcoming(t)?'b-ol':'b-blue'}">${STAGES[s][0]}</span>`}
 const segs=t=>'<div class="segs" aria-hidden="true">'+STAGES.map((_,s)=>{const p=stageProg(t,s);return `<i class="${p.full?'d':p.n?'c':''}"></i>`}).join('')+'</div>';
 function years(){const ys=new Set(DB.trips.map(yearOf));ys.add(TODAY.getFullYear());return [...ys].sort((a,b)=>b-a)}
 
@@ -1071,11 +1080,15 @@ function vOverview(){
   ${remindPanel()}${attnChips(pick)}
   <div class="grid2"><div class="stack">
     <div class="panel"><div class="stephead"><h2>Trips in ${S.year}</h2><span class="small muted">Bar = people going. Tap a trip.</span></div>
-    ${all.length?`<div class="hbars">${all.map(t=>{const n=conf(t).length,c=isCancelled(t);return `<button class="hbar ${t===pick?'on':''} ${c?'cx':''}" data-act="ovsel" data-id="${t.id}" aria-pressed="${t===pick}"><span class="hl"><b>${esc(t.dest)}</b><i>${fr(t.start,t.end)}${c?' · cancelled':''}</i></span><span class="ht"><span class="hf" style="width:${c?0:Math.max(2,n/max*100)}%"></span></span><span class="hv">${n} <i>going</i></span></button>`}).join('')}</div>`:`<p class="empty">No trips for ${S.year} yet.${can('all')?' <button class="link" data-act="newtrip">Add a trip</button>':''}</p>`}</div>
+    ${all.length?`<div class="hbars">${all.map(t=>{const n=conf(t).length,c=isCancelled(t);return `<button class="hbar ${t===pick?'on':''} ${c?'cx':''}" data-act="ovsel" data-id="${t.id}" aria-pressed="${t===pick}"><span class="hl"><b>${esc(t.dest)}</b><i>${fr(t.start,t.end)}</i><span class="tstat">${statusPill(t)}${P(t).archive&&P(t).archive.fileId?`<span class="dlico" role="button" tabindex="0" title="Download the full set of final reports (PDF)" data-act="archdl" data-id="${t.id}">${ICON.dl||'⬇'}</span>`:''}</span></span><span class="ht"><span class="hf" style="width:${c?0:Math.max(2,n/max*100)}%"></span></span><span class="hv">${n} <i>going</i></span></button>`}).join('')}</div>`:`<p class="empty">No trips for ${S.year} yet.${can('all')?' <button class="link" data-act="newtrip">Add a trip</button>':''}</p>`}</div>
   </div><div class="stack">${pick?ovDetail(pick):'<div class="panel"><p class="empty">Choose a trip to see its details.</p></div>'}</div></div>
   <details class="panel flow" ${S.yrsOpen?'open':''} data-yrs><summary>All years: people sent, totals and top destinations</summary>
     <div class="grid2" style="margin-top:12px"><div>${chart()}${can('all')?'<button class="link small" data-act="archmodal">+ Add past-year totals</button>':''}</div><div>${yearTable()}<h3 style="font-size:13px;margin:14px 0 6px">Most-visited destinations</h3>${topDest()}</div></div></details>`;
 }
+// Coloured status label used across the app
+function tripStatus(t){if(isCancelled(t))return ['Cancelled','st-cx'];if(isClosed(t))return ['Closed','st-closed'];const now=TODAY,st=new Date(t.start),en=new Date(t.end);
+  if(en<now)return ['Pending close-out','st-pend'];if(st<=now)return ['In progress','st-live'];return ['Upcoming','st-up']}
+const statusPill=t=>{const [l,c]=tripStatus(t);return `<span class="spill ${c}">${l}</span>`};
 function ovDetail(t){const f=finance(t),c=conf(t),paid=c.filter(r=>t.fee&&paidOf(r)>=t.fee).length,a=attention(t).slice(0,5),ns=isCancelled(t)?'':nextStep(t);
   return `<div class="panel ovd"><div class="stephead"><div><h2><button class="link tlink" data-act="trip" data-id="${t.id}" title="Open trip">${esc(t.dest)} ${yearOf(t)} ›</button> ${statusBadge(t)}</h2><p class="sub" style="margin:2px 0 0">${fr(t.start,t.end)} · ${t.overseas?'Overseas':'Local'} · PIC ${esc(t.pic||'not set')}${t.apic?' · A.PIC '+esc(t.apic):''}</p></div></div>
   <div class="fsum"><div><span>Going</span><b>${c.length}</b></div><div><span>Paid in full</span><b>${t.fee?paid+' / '+c.length:'—'}</b></div><div><span>Received</span><b>${rm(f.inn)}</b></div><div><span>Balance</span><b>${rm(f.balance)}</b></div></div>
@@ -1164,6 +1177,7 @@ function vAdmin(){
       <p class="small muted" style="margin:10px 0 0">Without a choice set, the app matches the answer to the trip's destination name or trip code.</p></div>`},
     forms:()=>`<div class="panel"><h2>Forms library</h2><p class="small muted">The PDFs in the <b>forms</b> folder on GitHub. Upload a new PDF with the same name to replace one for everyone.</p>
       <div class="regcard"><div><b>Google registration form</b><div class="small muted">The link PICs share on WhatsApp in Step 2</div></div><input class="inp" type="url" placeholder="https://forms.gle/..." value="${esc(regLink())}" data-set="regform">${regLink()?'<span class="badge b-green">Set</span>':'<span class="badge b-amber">Not set</span>'}</div>
+      <div class="regcard"><div><b>Final reports folder (Google Drive)</b><div class="small muted">When a trip is closed, its PDFs go into Year › Destination folders here</div></div><input class="inp" type="url" placeholder="https://drive.google.com/drive/folders/..." value="${esc((DB.forms||{}).archroot||'')}" data-set="archroot">${(DB.forms||{}).archroot?'<span class="badge b-green">Set</span>':'<span class="badge b-grey">Default</span>'}</div>
       <div class="fgrid">${Object.entries(FORMS).map(([k,f])=>{const sc=S.formScan&&!S.formScan.busy?S.formScan:null,hit=sc&&sc.map[k],lk=(DB.forms||{})[k]||'';return `<div class="fcard"><span class="secic">${ICON.doc}</span><div class="fb"><b>${esc(f.title)}</b><button class="link small" data-act="form" data-f="${k}" data-std="1">${esc(hit?hit.name:f.file)}</button>
         ${sc?(hit?' <span class="badge b-green">Found</span>':' <span class="badge b-red">Missing</span>'):''}${lk?' <span class="badge b-blue">Using link</span>':''}
         <details ${lk?'open':''}><summary class="small">${lk?'Link in use':'Use a link instead'}</summary><input class="inp" type="url" placeholder="Paste a link to use instead of the PDF" value="${esc(lk)}" data-set="formlink|${k}"></details></div></div>`}).join('')}</div>
@@ -1580,6 +1594,7 @@ function forPicker(t,l){if(!isSplit(t)||l.dir!=='out'||CLOSE_CATS.includes(l.cat
   <div class="forlist" ${some?'':'hidden'}>${tm.length?`<div class="row" style="margin:6px 0">${tm.map(g=>`<button type="button" class="chip" data-act="forteam" data-g="${g.id}">${esc(g.name)}</button>`).join('')}</div>`:''}
   ${conf(t).map(r=>`<label class="chk"><input type="checkbox" name="sp" value="${r.id}" data-team="${esc(r.group||'')}" ${sel.has(r.id)?'checked':''}> ${esc(r.name)}</label>`).join('')}</div></div>`}
 
+const entHidden=()=>{try{return localStorage.getItem('tow-entHide')==='1'}catch(e){return false}};
 function tFinance(t){
   const f=finance(t),closed=isClosed(t),ro=can('edit');tLinks(t);
   let bal=0;const run={};[...f.A].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).forEach(l=>{if(l.status!=='Reserved'&&!isXfer(l))bal+=(l.dir==='in'?1:-1)*(+l.amount||0);run[l.id]=l.status==='Reserved'?null:bal});
@@ -1604,11 +1619,11 @@ function tFinance(t){
    <div class="rgrid"><div><b>Statement of accounts</b><span class="small muted">Income and expenses by category, with totals and signatures</span><div class="row"><button class="btn sm" data-act="printstmt" data-id="${t.id}">PDF</button><button class="btn sm" data-act="csvstmt" data-id="${t.id}">CSV</button></div></div>
    <div><b>Cash book</b><span class="small muted">Every entry by date with the running balance</span><div class="row"><button class="btn sm" data-act="printcb" data-id="${t.id}">PDF</button><button class="btn sm" data-act="csvcb" data-id="${t.id}">CSV</button></div></div></div></div>
   ${splitPanel(t)}
-  <div class="panel" data-sec="Entries"><div class="stephead"><div class="row">${[['all','All entries'],['in','Money in'],['out','Money out'],['claims','Personal claims'],['link','Via treasurer link'],...(f.X.length?[['xfer','Handed to treasurers']]:[]),['recent','Recently added / changed']].map(([k,l])=>`<button class="chip" data-act="filter" data-f="${k}" aria-pressed="${(['in','out','claims','link','xfer','recent'].includes(S.f)?S.f:'all')===k}">${l}</button>`).join('')}</div>${ro?`<button class="btn sm pri" data-act="ledger" data-id="${t.id}">Add entry</button>`:''}</div>
-  <div class="tbl"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Paid by</th><th>Status</th><th class="num">Credit (in)</th><th class="num">Debit (out)</th><th class="num balc">Running balance</th>${ro?'<th></th>':''}</tr></thead><tbody>
+  <div class="panel" data-sec="Entries"><div class="stephead"><button class="btn sm enttog" data-act="enttoggle">${entHidden()?'Show entries':'Hide entries'}</button><div class="row">${[['all','All entries'],['in','Money in'],['out','Money out'],['claims','Personal claims'],['link','Via treasurer link'],...(f.X.length?[['xfer','Handed to treasurers']]:[]),['recent','Recently added / changed']].map(([k,l])=>`<button class="chip" data-act="filter" data-f="${k}" aria-pressed="${(['in','out','claims','link','xfer','recent'].includes(S.f)?S.f:'all')===k}">${l}</button>`).join('')}</div>${ro?`<button class="btn sm pri" data-act="ledger" data-id="${t.id}">Add entry</button>`:''}</div>
+  ${entHidden()?`<div class="enthid"><span>${fl.length} entr${fl.length===1?'y':'ies'} hidden · money in ${rm(f.inn)} · spent ${rm(f.spent)}</span><button class="btn sm" data-act="enttoggle">Show entries</button></div>`:`  <div class="tbl"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Paid by</th><th>Status</th><th class="num">Credit (in)</th><th class="num">Debit (out)</th><th class="num balc">Running balance</th>${ro?'<th></th>':''}</tr></thead><tbody>
   ${fl.map(l=>`<tr><td style="white-space:nowrap">${fd(l.date)}</td><td>${esc(l.cat)}</td><td>${esc(l.desc)}${l.pid&&REG(l.pid)?` · ${esc(REG(l.pid).name)}`:''}${l.ref?` <span class="muted small">${esc(l.ref)}</span>`:''}${l.receipt?` <a class="small" href="${esc(l.receipt)}" target="_blank" rel="noopener">receipt</a>`:''}${isSplit(t)&&l.dir==='out'&&!CLOSE_CATS.includes(l.cat)?` <span class="badge ${spFor(l)?'b-amber':'b-grey'}">${spFor(l)?'for '+(spFor(l).length===1?esc((REG(spFor(l)[0])||{}).name||'1 person'):spFor(l).length+' people'):'shared'}</span>`:''}${l.source==='Treasurer link'?` <span class="badge b-blue">via treasurer link${l.enteredBy?' · '+esc(l.enteredBy):''}</span>`:''}${isNew(l)?` <span class="badge b-amber">${l.changed?'Changed':'New'}</span>`:''}${(l.added||l.changed)&&(S.f==='recent'||isNew(l))?`<div class="small muted">${l.added?`Added ${fStamp(l.added)}${l.enteredBy?' by '+esc(l.enteredBy):''}`:''}${l.changed?`${l.added?' · ':''}Changed ${fStamp(l.changed)}${l.changedBy?' by '+esc(l.changedBy):''}`:''}</div>`:''}</td><td>${l.dir==='out'?esc(l.paidBy):'—'}</td>
    <td><span class="badge ${l.status==='Paid'||l.status==='Claimed'?'b-green':l.status==='Reserved'?'b-blue':'b-amber'}">${esc(l.status)}</span></td><td class="num">${isXfer(l)?`<span class="xfer" title="Moved from the church account to the treasurer. Not new money, so the balance doesn't change.">⇄ ${rm(l.amount)}</span>`:l.dir==='in'?rm(l.amount):''}</td><td class="num">${l.dir==='out'?rm(l.amount):''}</td><td class="num balc"><b>${run[l.id]===null?'<span class="muted">reserved</span>':rm(run[l.id])}</b></td>${ro?`<td><button class="link small" data-act="ledger" data-id="${t.id}" data-l="${l.id}">Edit</button></td>`:''}</tr>`).join('')||'<tr><td colspan="9" class="empty">No entries.</td></tr>'}
-  </tbody></table></div><p class="small muted" style="margin:10px 0 0">Balance runs in date order across all entries. Reserved bookings are not counted until paid. ⇄ = funds handed from the church to a treasurer: shown for the record, but not added to Money in.</p></div>
+  </tbody></table></div>`}<p class="small muted" style="margin:10px 0 0">Balance runs in date order across all entries. Reserved bookings are not counted until paid. ⇄ = funds handed from the church to a treasurer: shown for the record, but not added to Money in.</p></div>
   ${wdPanel(t)}
   <div class="grid2" style="margin-top:20px"><div class="stack"><div class="panel"><h2>Spending by category</h2>${Object.keys(byCat).length?Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([c,a])=>`<div class="catbar"><span>${esc(c)}</span><span class="bar"><i style="width:${a/max*100}%"></i></span><span class="small">${rm(a)}</span></div>`).join(''):'<p class="muted">No spending yet.</p>'}</div><div class="panel"><h2>Meals</h2><p class="small">${t.mealMode==='Allowance'?`Allowance per person: breakfast ${rm(t.mealB)}, lunch ${rm(t.mealL)}, dinner ${rm(t.mealD)}. Participants sign each time they receive cash: <button class="link small" data-act="printmeals" data-id="${t.id}">print daily sign sheets</button> · <button class="link small" data-act="form" data-f="meals">blank sheet ↓</button>.`:'Treasurers pay the actual bill.'} <button class="link small" data-act="goto" data-id="${t.id}" data-tab="workflow" data-f="all" data-s="2">Change in Planning</button></p></div></div>
   <div class="stack">  <div class="panel"><h2>${closed?'Final statement':'Running position'}</h2><p class="small">Money in ${rm(f.inn)} − spent ${rm(f.spent)} − reserved ${rm(f.reserved)} − set aside for withdrawals ${rm(f.wOut)} = <b>${rm(f.balance)}</b>.</p>
@@ -1716,7 +1731,10 @@ function vProfile(id){
   ${can('admin')?`<div class="sec" style="border-top:1px solid var(--line);padding-top:14px"><button class="link small" style="color:var(--red)" data-act="delreg" data-id="${id}">Delete this participant…</button><div class="small muted">Admins only. For test entries or registrations made by mistake. Use Withdrawal for people who drop out.</div></div>`:''}`;
 }
 function closeBox(t){
-  if(isClosed(t))return `<div class="small"><span class="badge b-grey">Closed ${fd(t.closedAt)}</span>${can('admin')?` <button class="link small" data-act="reopen" data-id="${t.id}">Reopen</button>`:''}</div>`;
+  if(isClosed(t)){const ar=P(t).archive||{};return `<div class="small"><span class="spill st-closed">Closed ${fd(t.closedAt)}</span>${can('admin')?` <button class="link small" data-act="reopen" data-id="${t.id}">Reopen</button>`:''}</div>
+   <div class="archbox"><b>Final reports</b>${ar.fileId?`<span class="small muted">Saved to Google Drive ${fStamp(ar.at)}${ar.media==='saved'?' · also in the trip media folder':ar.media?' · '+esc(ar.media):''}</span>
+     <div class="row"><button class="btn sm pri" data-act="archdl" data-id="${t.id}">Download full set (PDF)</button>${ar.folder&&can('admin')?`<a class="btn sm" href="${esc(ar.folder)}" target="_blank" rel="noopener">Open Drive folder ↗</a>`:''}${can('edit')&&BE()?`<button class="link small" data-act="archsave" data-id="${t.id}">Save again</button>`:''}</div>`
+     :`<span class="small muted">Not saved yet.</span>${can('edit')&&BE()?`<div class="row"><button class="btn sm pri" data-act="archsave" data-id="${t.id}">Save final reports to Drive</button></div>`:''}`}</div>`}
   const cc=closeChecks(t);
   return `<div class="small">${cc.length?`<div style="margin-bottom:6px">Before this trip can be closed:</div><ul style="margin:0;padding-left:18px">${cc.map(c=>`<li><button class="link small" style="font-weight:400" data-act="goto" data-id="${t.id}" data-tab="${c.go.tab}" data-f="${c.go.f||'all'}" data-s="${c.go.s??''}">${esc(c.text)}</button></li>`).join('')}</ul>`:'<span class="badge b-green">All done: account RM0, report submitted, every step complete</span>'}
   ${can('edit')?`<div style="margin-top:8px"><button class="btn sm ${cc.length?'':'pri'}" data-act="closetrip" data-id="${t.id}" ${cc.length?'disabled':''}>Close this trip</button></div>`:''}</div>`;
@@ -1894,6 +1912,24 @@ function printWorkflow(t,asHtml){
   log('Printed workflow checklist',`${t.dest} ${yearOf(t)}`);
   doPrint();
 }
+// Final reports: each report as its own PDF plus one full-set PDF, saved to Google Drive by the backend
+function printCss(){const st=[...document.querySelectorAll('style')].map(x=>x.textContent).join('\n'),i=st.indexOf('@media print{');if(i<0)return '';
+  let d=0,j=i+12;for(;j<st.length;j++){if(st[j]==='{')d++;else if(st[j]==='}'){d--;if(d===0)break}}
+  return st.slice(i+13,j).split('\n').filter(l=>!/body>\*|#print\{display:block\}|@page/.test(l)).join('\n')}
+function capture(fn){const kp=doPrint,kl=log;doPrint=()=>{};log=()=>{};let html='';try{const r=fn();html=typeof r==='string'?r:$('#print').innerHTML}finally{doPrint=kp;log=kl;$('#print').innerHTML=''}return html}
+const pdfDoc=(title,body,css)=>`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4;margin:14mm}body{margin:0;background:#fff;color:#000;font-family:Helvetica,Arial,sans-serif}${css}</style></head><body><div id="print">${body}</div></body></html>`;
+async function archiveTrip(t,quiet){if(!BE())return;const css=printCss(),nm=`${t.dest} ${yearOf(t)}`.replace(/[\\/:*?"<>|]+/g,'-');
+  const parts=[['Final Financial Statement',()=>printStatement(t)],['Cash Book',()=>printCashBook(t)],['Missions Trip Report',()=>printReport(t,true)],['Workflow Checklist',()=>printWorkflow(t,true)]];
+  if((P(t).itin||[]).length)parts.push(['Itinerary',()=>printItin(t)]);
+  const files=parts.map(([n,fn],i)=>({name:`${i+1}. ${n} - ${nm}`,html:pdfDoc(n,capture(fn),css)}));
+  const full={name:`Full set of final reports - ${nm}`,html:pdfDoc('Full set',capture(()=>printTrip(t))+'<div style="page-break-before:always"></div>'+capture(()=>printCashBook(t)),css)};
+  pill('Saving the final reports to Google Drive…','busy');
+  try{const j=await api('archiveReports',{trip:t.id,files,full,media:t.media||'',root:(DB.forms||{}).archroot||'',year:String(yearOf(t)),dest:t.dest});P(t).archive={folder:j.folder,fileId:j.fileId,at:nowStamp(),media:j.mediaSaved?'saved':(j.mediaNote||'')};save();
+    log('Saved final reports to Drive',`${nm}${j.mediaSaved?' (also in the media folder)':''}`);pill('Final reports saved to Google Drive','ok',2600);render();return j}
+  catch(e){pill('Could not save the reports: '+e.message,'err');if(!quiet)throw e}}
+async function archiveDownload(t){pill('Preparing the PDF…','busy');try{const j=await api('archiveFile',{trip:t.id,fileId:(P(t).archive||{}).fileId,root:(DB.forms||{}).archroot||'',year:String(yearOf(t)),dest:t.dest});
+  const b=Uint8Array.from(atob(j.data),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([b],{type:'application/pdf'})),a=document.createElement('a');a.href=url;a.download=j.name||'Final reports.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);pill('Downloaded','ok',1500)}
+  catch(e){pill('Download failed: '+e.message,'err')}}
 async function doPrint(){
   const imgs=[...document.querySelectorAll('#print img')];
   await Promise.race([Promise.all(imgs.map(i=>i.complete&&i.naturalWidth?null:(i.decode?i.decode().catch(()=>{}):new Promise(r=>{i.onload=i.onerror=r})))),new Promise(r=>setTimeout(r,1500))]);
@@ -2039,6 +2075,9 @@ document.addEventListener('click',async e=>{
     case 'rlon':{const t=T(d.id),pl=P(t),rk=pl.reportKey||{};pl.reportKey={key:rk.key||newKey(),active:true,name:t.pic||'',created:rk.created||nowStamp()};save();log('Report link turned on',`${t.dest} ${yearOf(t)}`);render();break}
     case 'rloff':{const t=T(d.id);if(!confirm('Turn off the report link? The PIC will not be able to open it until you turn it on again.'))break;P(t).reportKey.active=false;save();log('Report link turned off',`${t.dest} ${yearOf(t)}`);render();break}
     case 'rlcopy':{const t=T(d.id);try{await navigator.clipboard.writeText(rUrl(t));toast('Link copied')}catch(e){toast('Select the link and copy it')}break}
+    case 'enttoggle':{try{localStorage.setItem('tow-entHide',entHidden()?'0':'1')}catch(e){}render();break}
+    case 'archdl':{e.stopPropagation&&e.stopPropagation();archiveDownload(T(d.id));break}
+    case 'archsave':{archiveTrip(T(d.id),true);break}
     case 'wdpostone':{const t=T(d.id),w=DB.withdrawals.find(x=>x.id===d.w),p=wPropose(t,w),nm=(REG(w.pid)||{}).name||'',day=statusDay(w)||todayIso();
       if(!confirm(`Add ${nm}'s ${p.donate?'donation':'refund'} of RM${m2(p.refund)} to the Finance entries, dated ${fd(day)}?`))break;
       postWd(t,w,day);save();log('Added withdrawal refund to Finance',`${nm} (${t.dest} ${yearOf(t)}): RM${m2(p.refund)} on ${fd(day)}`);render();toast('Added to Finance entries');break}
@@ -2094,7 +2133,7 @@ document.addEventListener('click',async e=>{
     case 'tlinknew':{const t=T(d.id),k=new Uint8Array(12);crypto.getRandomValues(k);tLinks(t).push({key:[...k].map(x=>x.toString(16).padStart(2,'0')).join(''),name:d.n,active:true,created:TODAY.toISOString().slice(0,10)});save();log('Created treasurer link',`${t.id}: ${d.n}`);render();break}
     case 'tlinkoff':{const t=T(d.id);if(confirm('Turn off this link? Entries already sent are kept.')){const l=tLinks(t).find(x=>x.key===d.k);if(l)l.active=false;save();log('Turned off treasurer link',`${t.id}: ${l&&l.name}`);render()}break}
     case 'surplus':modal(vSurplus(T(d.id)),true);break;
-    case 'closetrip':{const t=T(d.id);if(closeChecks(t).length)break;if(!confirm(`Close ${t.dest} ${yearOf(t)}? The account is RM0, the report is submitted and every step is done.`))break;t.closed='Yes';t.closedAt=TODAY.toISOString().slice(0,10);(t.tLinks||[]).forEach(l=>{if(l.active){l.active=false;l.offReason='Trip closed'}});{const rk=P(t).reportKey;if(rk&&rk.active){rk.active=false;rk.offReason='Trip closed'}}(DB.check[t.id]=DB.check[t.id]||{}).c_close={done:true,by:(me()||{}).id,at:new Date().toISOString()};tLinks(t).forEach(l=>l.active=false);save();log('Closed trip',t.id);render();break}
+    case 'closetrip':{const t=T(d.id);if(closeChecks(t).length)break;if(!confirm(`Close ${t.dest} ${yearOf(t)}? The account is RM0, the report is submitted and every step is done.`))break;t.closed='Yes';t.closedAt=TODAY.toISOString().slice(0,10);(t.tLinks||[]).forEach(l=>{if(l.active){l.active=false;l.offReason='Trip closed'}});{const rk=P(t).reportKey;if(rk&&rk.active){rk.active=false;rk.offReason='Trip closed'}}(DB.check[t.id]=DB.check[t.id]||{}).c_close={done:true,by:(me()||{}).id,at:new Date().toISOString()};tLinks(t).forEach(l=>l.active=false);save();log('Closed trip',t.id);render();if(BE())setTimeout(()=>archiveTrip(t,true),300);break}
     case 'reopen':{const t=T(d.id);if(confirm('Reopen this trip?')){t.closed='';t.closedAt='';if(DB.check[t.id])delete DB.check[t.id].c_close;save();log('Reopened trip',t.id);render()}break}
     case 'importmodal':modal(vImport(),true);break;
     case 'retry':if(/Not saved/.test(S.sync)){setSync('Saving…','');flush()}break;
@@ -2190,6 +2229,7 @@ document.addEventListener('change',e=>{
   else if(p[0]==='list'){const t=T(p[1]);const L=t[p[2]]=t[p[2]]||[];if(L[+p[3]])L[+p[3]][p[4]]=p[4]==='amt'?num(el.value):p[4]==='name'?properName(el.value):el.value}
   else if(p[0]==='linkset'){if(!can('admin'))return;DB.forms=DB.forms||{};DB.forms[p[1]]=p[1]==='advanceOnly'?el.value==='1':el.value;log('Changed registration linking',p[1]);save();render();toast('Saved. Re-checking registrations…');
     setTimeout(async()=>{try{await flush();await loadRemote();const n=autoLink();if(n)save();render();const left=DB.regs.filter(r=>!T(r.trip)).length;toast(left?`${left} registration${left>1?'s':''} still not linked`:'All registrations are linked')}catch(e){}},900);return}
+  else if(p[0]==='archroot'){if(!can('admin'))return;DB.forms=DB.forms||{};DB.forms.archroot=el.value.trim();log('Changed final reports folder','')}
   else if(p[0]==='regform'){if(!can('all'))return;DB.forms=DB.forms||{};DB.forms.regform=el.value.trim();log('Changed registration form link','')}
   else if(p[0]==='formlink'){DB.forms=DB.forms||{};DB.forms[p[1]]=el.value.trim();log('Changed form link',FORMS[p[1]].title)}
   else if(p[0]==='trip'&&p[2]==='formCode'){const t=T(p[1]);t.formCode=el.value.trim();const n=autoLink();if(n)toast(`${n} registration${n>1?'s':''} linked to ${t.dest}`)}
