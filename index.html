@@ -1929,16 +1929,20 @@ function printCss(){const st=[...document.querySelectorAll('style')].map(x=>x.te
   return st.slice(i+13,j).split('\n').filter(l=>!/body>\*|#print\{display:block\}|@page/.test(l)).join('\n')}
 function capture(fn){const kp=doPrint,kl=log;doPrint=()=>{};log=()=>{};let html='';try{const r=fn();html=typeof r==='string'?r:$('#print').innerHTML}finally{doPrint=kp;log=kl;$('#print').innerHTML=''}return html}
 const pdfDoc=(title,body,css)=>`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4;margin:14mm}body{margin:0;background:#fff;color:#000;font-family:Helvetica,Arial,sans-serif}${css}</style></head><body><div id="print">${body}</div></body></html>`;
+// Drive folder name for a trip, e.g. "2026 Sarawak | 05-11 Aug 2026 (2026-SRK)"
+function archFolderName(t){const d=x=>new Date(String(x).slice(0,10)+'T00:00:00'),a=d(t.start),b=d(t.end),M=x=>['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][x.getMonth()],D=x=>String(x.getDate()).padStart(2,'0');
+  const r=isNaN(a)||isNaN(b)?'':a.getFullYear()!==b.getFullYear()?`${D(a)} ${M(a)} ${a.getFullYear()} - ${D(b)} ${M(b)} ${b.getFullYear()}`:a.getMonth()!==b.getMonth()?`${D(a)} ${M(a)} - ${D(b)} ${M(b)} ${b.getFullYear()}`:`${D(a)}-${D(b)} ${M(b)} ${b.getFullYear()}`;
+  return `${yearOf(t)} ${t.dest} | ${r} (${t.id})`.replace(/[\\/]+/g,'-')}
 async function archiveTrip(t,quiet){if(!BE())return;const css=printCss(),nm=`${t.dest} ${yearOf(t)}`.replace(/[\\/:*?"<>|]+/g,'-');
   const parts=[['Final Financial Statement',()=>printStatement(t)],['Cash Book',()=>printCashBook(t)],['Missions Trip Report',()=>printReport(t,true)],['Workflow Checklist',()=>printWorkflow(t,true)]];
   if((P(t).itin||[]).length)parts.push(['Itinerary',()=>printItin(t)]);
   const files=parts.map(([n,fn],i)=>({name:`${i+1}. ${n} - ${nm}`,html:pdfDoc(n,capture(fn),css)}));
   const full={name:`Full set of final reports - ${nm}`,html:pdfDoc('Full set',capture(()=>printTrip(t))+'<div style="page-break-before:always"></div>'+capture(()=>printCashBook(t)),css)};
   pill('Saving the final reports to Google Drive…','busy');
-  try{const j=await api('archiveReports',{trip:t.id,files,full,media:t.media||'',root:(DB.forms||{}).archroot||'',year:String(yearOf(t)),dest:t.dest});P(t).archive={folder:j.folder,fileId:j.fileId,at:nowStamp(),media:j.mediaSaved?'saved':(j.mediaNote||'')};save();
+  try{const j=await api('archiveReports',{trip:t.id,files,full,media:t.media||'',root:(DB.forms||{}).archroot||'',year:String(yearOf(t)),dest:t.dest,folderName:archFolderName(t)});P(t).archive={folder:j.folder,fileId:j.fileId,at:nowStamp(),media:j.mediaSaved?'saved':(j.mediaNote||'')};save();
     log('Saved final reports to Drive',`${nm}${j.mediaSaved?' (also in the media folder)':''}`);pill('Final reports saved to Google Drive','ok',2600);render();return j}
   catch(e){pill('Could not save the reports: '+e.message,'err');if(!quiet)throw e}}
-async function archiveDownload(t){pill('Preparing the PDF…','busy');try{const j=await api('archiveFile',{trip:t.id,fileId:(P(t).archive||{}).fileId,root:(DB.forms||{}).archroot||'',year:String(yearOf(t)),dest:t.dest});
+async function archiveDownload(t){pill('Preparing the PDF…','busy');try{const j=await api('archiveFile',{trip:t.id,fileId:(P(t).archive||{}).fileId,root:(DB.forms||{}).archroot||'',year:String(yearOf(t)),dest:t.dest,folderName:archFolderName(t)});
   const b=Uint8Array.from(atob(j.data),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([b],{type:'application/pdf'})),a=document.createElement('a');a.href=url;a.download=j.name||'Final reports.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);pill('Downloaded','ok',1500)}
   catch(e){pill('Download failed: '+e.message,'err')}}
 async function doPrint(){
