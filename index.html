@@ -450,7 +450,7 @@ tr.cancel td{color:var(--muted)}
 
 .closebar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;background:var(--amber-soft,#fdf3dc);border:1px solid var(--amber,#d9a21b);border-radius:12px;padding:12px 14px;margin-bottom:14px}.closebar.late{background:var(--red-soft,#fdecea);border-color:var(--red,#b42318)}.closebar>div:first-child{display:flex;flex-direction:column;gap:2px;flex:1 1 260px}.closebar .row{gap:8px}
 
-.rem{border-left:3px solid var(--amber,#d9a21b);margin-bottom:14px}.remrow{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.remrow:first-of-type{border-top:0}.remrow>div:first-child{display:flex;flex-direction:column;gap:2px;flex:1 1 240px}.remrow .row{gap:8px;align-items:center}.remrow.sent>div:first-child{opacity:.6}
+.rem{border-left:3px solid var(--amber,#d9a21b);margin-bottom:14px}.yearrem{border-left:3px solid var(--blue);margin-bottom:14px}.remrow{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.remrow:first-of-type{border-top:0}.remrow>div:first-child{display:flex;flex-direction:column;gap:2px;flex:1 1 240px}.remrow .row{gap:8px;align-items:center}.remrow.sent>div:first-child{opacity:.6}
 
 .pill{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:9999;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 32px);text-align:left;background:#2b2620;color:#fff;font-size:14px;font-weight:600;line-height:1.3;padding:10px 16px;border-radius:999px;box-shadow:0 6px 24px rgba(0,0,0,.25);transition:opacity .2s,transform .2s;border:0;font-family:inherit}
 .pill.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
@@ -957,8 +957,14 @@ function remindsToday(){const out=[];
   return out.sort((a,b)=>(a.done-b.done)||(a.trig<b.trig?-1:1))}
 const remKey=(t,s)=>s===8&&ended(t)?'close':'s'+s;
 function waNum(t,nm){const r=nm&&regsOf(t).find(r=>r.name.toLowerCase()===String(nm).toLowerCase());let m=r&&String(r.mobile||'').replace(/\D/g,'');if(m&&m[0]==='0')m='6'+m;return m||''}
-function remindPanel(){if(!can('all'))return '';const L=remindsToday();if(!L.length)return '';
-  return `<div class="panel rem"><div class="stephead"><h2 style="margin:0">Reminders to send today ${L.some(x=>!x.done)?`<span class="badge b-amber">${L.filter(x=>!x.done).length}</span>`:'<span class="badge b-green">all sent</span>'}</h2><span class="small muted">Tap WhatsApp, press Send. It's ticked off here.</span></div>
+// Every 1 January: a reminder for Admins to set up the new year's trips and update the Google Form destinations
+function yearlyBox(){if(!can('admin'))return '';const y=TODAY.getFullYear(),done=String((DB.forms||{}).yearDone||'2026');if(done>=String(y))return '';
+  const rl=regLink();
+  return `<div class="panel yearrem"><div class="stephead"><h2 style="margin:0">New year: update the trips for ${y}</h2><button class="btn sm" data-act="yeardone">Mark as done</button></div>
+  <ol class="small" style="margin:6px 0 0;padding-left:20px;line-height:1.6"><li>Add this year's trips in the app (or change the dates of trips already added).</li><li>Update the <b>Destination</b> options in the Google registration form: edit the wording, keep the question. Use the new trip codes in brackets, e.g. <i>Sabah 沙巴 – Apr ${y} 年4月 (${y}-SBH)</i>.</li><li>Check each trip's Form Code in Admin › Trips & Form Codes.</li></ol>
+  <div class="row" style="margin-top:10px;gap:8px"><button class="btn sm pri" data-act="view" data-v="trips">Open Trips</button>${rl?`<a class="btn sm" href="${esc(rl)}" target="_blank" rel="noopener">Open registration form ↗</a>`:''}<button class="btn sm" data-act="admtabgo" data-t="trips">Trips & Form Codes</button></div></div>`}
+function remindPanel(){if(!can('all'))return yearlyBox();const L=remindsToday();if(!L.length)return yearlyBox();
+  return yearlyBox()+`<div class="panel rem"><div class="stephead"><h2 style="margin:0">Reminders to send today ${L.some(x=>!x.done)?`<span class="badge b-amber">${L.filter(x=>!x.done).length}</span>`:'<span class="badge b-green">all sent</span>'}</h2><span class="small muted">Tap WhatsApp, press Send. It's ticked off here.</span></div>
   ${L.map(x=>{const t=x.t,wa=(lab,nm)=>nm?`<a class="btn sm ${lab==='PIC'&&!x.done?'pri':''}" data-act="remsent" data-id="${t.id}" data-k="${x.key}" href="https://wa.me/${waNum(t,nm)}?text=${encodeURIComponent(remindMsg(t,x.s,nm))}" target="_blank" rel="noopener">WhatsApp ${lab}</a>`:'';
     return `<div class="remrow ${x.done?'sent':''}"><div><b>${esc(t.dest)} ${yearOf(t)}</b><span class="small">${esc(x.label)}</span><span class="small muted">PIC ${esc(t.pic||'not set')}${t.apic?' · A.PIC '+esc(t.apic):''}</span></div>
     <div class="row">${wa('PIC',t.pic)}${wa('A.PIC',t.apic)}<button class="link small" data-act="remind" data-id="${t.id}" data-s="${x.s}">Preview</button>${x.done?'<span class="badge b-green">Sent today</span>':`<button class="link small" data-act="remsent" data-id="${t.id}" data-k="${x.key}">Mark as sent</button>`}</div></div>`}).join('')}</div>`}
@@ -2080,6 +2086,8 @@ document.addEventListener('click',async e=>{
     case 'rlon':{const t=T(d.id),pl=P(t),rk=pl.reportKey||{};pl.reportKey={key:rk.key||newKey(),active:true,name:t.pic||'',created:rk.created||nowStamp()};save();log('Report link turned on',`${t.dest} ${yearOf(t)}`);render();break}
     case 'rloff':{const t=T(d.id);if(!confirm('Turn off the report link? The PIC will not be able to open it until you turn it on again.'))break;P(t).reportKey.active=false;save();log('Report link turned off',`${t.dest} ${yearOf(t)}`);render();break}
     case 'rlcopy':{const t=T(d.id);try{await navigator.clipboard.writeText(rUrl(t));toast('Link copied')}catch(e){toast('Select the link and copy it')}break}
+    case 'yeardone':{DB.forms=DB.forms||{};DB.forms.yearDone=String(TODAY.getFullYear());save();log('New-year trip update marked as done',String(TODAY.getFullYear()));render();toast('Done for '+TODAY.getFullYear());break}
+    case 'admtabgo':{S.admTab=d.t;go({view:'admin'});break}
     case 'enttoggle':{try{localStorage.setItem('tow-entHide',entHidden()?'0':'1')}catch(e){}render();break}
     case 'archdl':{e.stopPropagation&&e.stopPropagation();archiveDownload(T(d.id));break}
     case 'archsave':{archiveTrip(T(d.id),true);break}
