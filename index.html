@@ -535,6 +535,7 @@ main{--acc:var(--ol-ink);--acc-soft:var(--ol-soft)}.panel.sec{border-top:3px sol
 .wdtot{display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-top:2px solid var(--line);margin-top:12px;padding-top:10px;font-weight:700}
 @media (max-width:420px){.wdsum{grid-template-columns:1fr 1fr 1fr}.wdsum i{display:none}.wdsum b{font-size:14px}}
 
+.wdmiss{display:flex;flex-direction:column;gap:8px;background:var(--amber-soft);border-radius:10px;padding:10px 12px;font-size:13.5px}.wdmiss .row{gap:10px;align-items:center;flex-wrap:wrap}
 .wchoice{font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px;background:var(--green);color:var(--surface)}.wchoice.don{background:var(--blue)}
 .wrule{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 2px}
 .wrule>div{border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:2px;border-left:4px solid}
@@ -796,9 +797,12 @@ const isGround=l=>/^Transport/.test(l.cat||'')||((l.cat||'Others')==='Others'&&G
 const NR_GROUPS=[['Flight (incl. additional luggage)',l=>/^Flights/.test(l.cat||'')],['Accommodation (non-refundable share)',l=>l.cat==='Accommodation'],['Ground transport (non-refundable share)',isGround]];
 // Estimated refund for a withdrawal. Scenario B: everything paid back. C/E/compassionate: what they paid less their share
 // of what has been spent so far (shared costs ÷ people the costs were made for). A typed non-recoverable amount always wins.
-function wSettled(t,w){if(w.posted==='Yes'||w.choice==='-'||/^(refunded|donated|settled)/i.test(w.status||''))return true;
-  if(w.scenario==='A')return true;
-  return DB.ledger.some(l=>l.trip===t.id&&l.dir==='out'&&w.pid&&l.pid===w.pid&&(WD_CATS.includes(l.cat)||['Surplus refund'].includes(l.cat)))}
+// Is the refund already in the Finance entries? (added with the button, or an entry for that person exists)
+function wInLedger(t,w){if(w.posted==='Yes')return true;const nm=String((REG(w.pid)||{}).name||'').toLowerCase();
+  return DB.ledger.some(l=>l.trip===t.id&&l.dir==='out'&&(WD_CATS.includes(l.cat)||l.cat==='Surplus refund')&&((w.pid&&l.pid===w.pid)||(nm&&String(l.desc||'').toLowerCase().includes(nm))))}
+// Refund marked as paid in the withdrawal record, but nothing in the Finance entries yet
+const wMissing=(t,w)=>!wInLedger(t,w)&&w.posted!=='Settled'&&w.choice!=='-'&&w.scenario!=='A'&&/^(refunded|donated)/i.test(w.status||'')&&wPropose(t,w).refund>0;
+function wSettled(t,w){return wInLedger(t,w)||w.posted==='Settled'||w.choice==='-'||w.scenario==='A'||/^(refunded|donated|settled)/i.test(w.status||'')}
 function wPropose(t,w){const r=REG(w.pid),own=r?paidOf(r):0,assumed=!(+w.paid>0)&&!own&&+t.fee>0,paid=+w.paid>0?+w.paid:own||(+t.fee||0);
   const adj=w.adj&&typeof w.adj==='object'?w.adj:null,donate=/donat/i.test(w.choice||'');
   if(w.scenario==='A'&&!adj)return {paid,nonrec:paid,refund:0,out:0,est:false,basis:'Scenario A: nothing collected',bd:[],heads:0,donate};
@@ -839,17 +843,22 @@ function vWdAdjust(t,w){const p=wPropose(t,{...w,adj:null}),a=w.adj||{},nm=(REG(
    <label for="adnote" style="margin-top:12px;display:block">Note <small>why it was changed (shows on the card and in Access History)</small></label><input class="inp" id="adnote" name="note" value="${esc(a.note||'')}" placeholder="e.g. Airline refunded part of the ticket">
    <div class="row" style="margin-top:14px"><button class="btn pri">Save</button>${w.adj?`<button type="button" class="btn" data-act="wdadjreset" data-id="${t.id}" data-w="${w.id}">Go back to calculated amounts</button>`:''}</div>
   </form>`}
-function wdCard(t,w){const p=wPropose(t,w),posted=wSettled(t,w),nm=(REG(w.pid)||{}).name||'—',m=v=>'RM'+m2(v);
+function postWd(t,w,day){const p=wPropose(t,w);w.paid=p.paid;w.nonrec=p.nonrec;w.posted='Yes';
+  if(w.choice!=='-'&&p.refund>0)DB.ledger.push({id:uid(),trip:t.id,date:day,dir:'out',cat:p.donate?'Donation to Missions Fund':'Withdrawal refund',desc:`${p.donate?'Donated to Missions Fund':'Withdrawal refund'}: ${(REG(w.pid)||{}).name||''} (scenario ${w.scenario})`,amount:p.refund,pid:w.pid,paidBy:'Church account',status:'Paid',ref:'',receipt:'',enteredBy:(me()||{}).name||'',source:'App',added:nowStamp()});
+  w.status=(p.donate?'Donated ':'Refunded ')+fd(day);return p}
+const statusDay=w=>{const m=String(w.status||'').match(/(\d{1,2} [A-Za-z]{3} \d{4})/);if(!m)return '';const x=new Date(m[1]+' 12:00');return isNaN(x)?'':x.toISOString().slice(0,10)};
+function wdCard(t,w){const p=wPropose(t,w),posted=wSettled(t,w),miss=wMissing(t,w),nm=(REG(w.pid)||{}).name||'—',m=v=>'RM'+m2(v);
   return `<div class="wdc ${posted?'posted':''}">
-   <div class="wdh"><b>${esc(nm)}</b><span class="badge b-grey">Scenario ${esc(w.scenario)}${w.comp==='Yes'?' + D':''}</span>${w.choice&&w.choice!=='-'?`<span class="wchoice ${/donat/i.test(w.choice)?'don':''}">${/donat/i.test(w.choice)?'Donate to Missions Fund':'Refund to participant'}</span>`:''}${posted?`<span class="badge b-green">${esc(w.status||'Added')}</span>`:'<span class="badge b-amber">Proposed</span>'}</div>
+   <div class="wdh"><b>${esc(nm)}</b><span class="badge b-grey">Scenario ${esc(w.scenario)}${w.comp==='Yes'?' + D':''}</span>${w.choice&&w.choice!=='-'?`<span class="wchoice ${/donat/i.test(w.choice)?'don':''}">${/donat/i.test(w.choice)?'Donate to Missions Fund':'Refund to participant'}</span>`:''}${miss?`<span class="badge b-amber">${esc(w.status)} · not in Finance entries</span>`:posted?`<span class="badge b-green">${esc(w.status||'Added')}${w.posted==='Settled'?' · no entry added':''}</span>`:'<span class="badge b-amber">Proposed</span>'}</div>
+   ${miss&&can('edit')?`<div class="wdmiss"><span>This refund is marked as paid, but it isn't in the Finance entries, so the balance doesn't include it.</span><span class="row"><button class="btn sm pri" data-act="wdpostone" data-id="${t.id}" data-w="${w.id}">Add RM${m2(p.refund)} to Finance entries</button><button class="link small" data-act="wdsettled" data-id="${t.id}" data-w="${w.id}">It's already included another way</button></span></div>`:''}
    ${w.reason?`<p class="wdr">${esc(w.reason)}</p>`:''}
    <div class="wdsum"><div><span>Paid</span><b>${m(p.paid)}</b></div><i>−</i><div><span>Non-recoverable${p.est&&!posted?' (est.)':''}</span><b>${m(p.nonrec)}</b></div><i>=</i><div class="r"><span>${p.donate?'Donated':'Refund'}</span><b>${m(p.refund)}</b></div></div>
    ${!posted&&can('edit')?`<div class="row"><button class="btn sm" data-act="wdadj" data-id="${t.id}" data-w="${w.id}">Edit amounts</button><button class="btn sm" data-act="wdsettled" data-id="${t.id}" data-w="${w.id}" title="Use this if the refund was already paid or recorded another way">Already settled</button>${p.adj?`<span class="badge b-blue">Adjusted by ${esc(p.adj.by||'Accounts')}</span>`:''}</div>`:''}
    ${!posted?`<details class="wdmore" ${p.adj?'open':''}><summary>Show how it's worked out</summary>${(()=>{const b=p.est?(p.basis.split(' · ').slice(1).join(' · ')):p.basis.replace(/^Scenario B: .*?(?= · |$)/,'');return b?`<p class="small muted">${esc(b.replace(/^paid amount assumed/,'Paid amount assumed'))}</p>`:''})()}${wBreakList(p)}</details>`:''}
 </div>`}
-function wdPanel(t){const W=DB.withdrawals.filter(w=>w.trip===t.id);if(!W.length)return '';const open=W.filter(w=>!wSettled(t,w)),ended=new Date(t.end)<TODAY,ed=can('edit');
+function wdPanel(t){const W=DB.withdrawals.filter(w=>w.trip===t.id);if(!W.length)return '';const open=W.filter(w=>!wSettled(t,w)),missing=W.filter(w=>wMissing(t,w)),ended=new Date(t.end)<TODAY,ed=can('edit');
   const tot=open.reduce((a,w)=>a+wPropose(t,w).out,0);
-  return `<div class="panel wdp ${open.length?'':'done'}"><div class="stephead"><h2 style="margin:0">Withdrawals ${open.length?`<span class="badge b-amber">${open.length} not yet in entries</span>`:'<span class="badge b-green">added to entries</span>'}</h2>
+  return `<div class="panel wdp ${open.length+missing.length?'':'done'}"><div class="stephead"><h2 style="margin:0">Withdrawals ${open.length+missing.length?`<span class="badge b-amber">${open.length+missing.length} not yet in entries</span>`:'<span class="badge b-green">all settled</span>'}</h2>
   ${ed&&open.length?`<button class="btn sm ${ended?'pri':''}" data-act="wdpost" data-id="${t.id}">${ended?'Confirm & add to entries':'Add to entries now'}</button>`:''}</div>
   ${open.length?`<p class="small muted" style="margin-top:-4px">${ended?'The trip has ended. Check the amounts (change any in the Withdrawals tab), then add them with one click.':`Amounts update as spending is recorded. They're set aside from the balance until the trip ends (${fd(t.end)}).`}</p>`:''}
   <div class="wdcards">${W.map(w=>wdCard(t,w)).join('')}</div>
@@ -1582,7 +1591,8 @@ function tFinance(t){
   const sp=isSplit(t),noLink=conf(t).filter(r=>!TL.some(l=>l.name.toLowerCase()===r.name.toLowerCase()));
   const link=`<div class="panel"><div class="stephead"><h2 style="margin:0">${sp?'Entry links (treasurers & participants)':'Treasurer links'}</h2><span class="small muted">${TL.length} active</span></div>
    <p class="small muted" style="margin-top:-4px">${sp?'Give each person their own link. They record what they spend on their phone (even offline) and choose who it was for: just themselves, everyone, or a group.':'One link per treasurer. They record money in and out on their phone, even offline, and entries arrive here tagged with their name.'}</p>
-   ${sp&&ro&&noLink.length&&BE()?`<button class="btn sm" style="margin-bottom:10px" data-act="tlinkall" data-id="${t.id}">Create a link for every participant (${noLink.length})</button>`:''}
+   ${closed?'<p class="small" style="background:var(--sunk);border-radius:10px;padding:8px 12px"><b>Trip closed.</b> All treasurer and report links were turned off automatically. Anyone opening one sees that the trip is closed, and the entries already sent are kept.</p>':''}
+   ${!closed&&sp&&ro&&noLink.length&&BE()?`<button class="btn sm" style="margin-bottom:10px" data-act="tlinkall" data-id="${t.id}">Create a link for every participant (${noLink.length})</button>`:''}
    ${!BE()?'<p class="warn">Links work once the app is connected to the Google Sheet.</p>':''}
    ${TL.length?`<div class="tbl"><table class="sm"><tbody>${TL.map(l=>`<tr><td><b>${esc(l.name)}</b>${(()=>{const g=tm.find(g=>(REG(g.treasurer)||{}).name===l.name);return g?` <span class="muted">${esc(g.name)}</span>`:''})()}</td><td class="small muted">${l.created?fd(l.created):''}</td><td style="text-align:right;white-space:nowrap"><button class="link small" data-act="copy" data-v="${esc(tUrl(t,l.key))}">Copy link</button> · <a class="small" href="https://wa.me/${(()=>{const r=regsOf(t).find(r=>r.name.toLowerCase()===l.name.toLowerCase());let m=r&&String(r.mobile||'').replace(/\D/g,'');if(m&&m[0]==='0')m='6'+m;return m||''})()}?text=${encodeURIComponent(`Hi ${l.name}, use this link to record what you spend on ${t.dest} ${yearOf(t)}. It works offline too:\n${tUrl(t,l.key)}`)}" target="_blank" rel="noopener">WhatsApp</a>${ro?` · <button class="link small" data-act="tlinkoff" data-id="${t.id}" data-k="${l.key}">Turn off</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:''}
    ${ro?`<form class="row" data-form="tlink" data-id="${t.id}" style="margin-top:10px;flex-wrap:nowrap"><input class="inp" name="name" list="tnames-${t.id}" placeholder="Treasurer's name" required><button class="btn sm pri" style="white-space:nowrap">Create link</button></form><datalist id="tnames-${t.id}">${tnames.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`:''}</div>`;
@@ -2006,9 +2016,7 @@ document.addEventListener('click',async e=>{
       const lines=open.map(w=>{const p=wPropose(t,w);return `${(REG(w.pid)||{}).name}: ${p.donate?'donate':'refund'} ${rm(p.refund)}`});
       if(!confirm(`${new Date(t.end)<TODAY?'':'The trip has not ended yet. '}Add these to the Finance entries?\n\n${lines.join('\n')}`))break;
       const day=TODAY.toISOString().slice(0,10);
-      open.forEach(w=>{const p=wPropose(t,w);w.paid=p.paid;w.nonrec=p.nonrec;w.posted='Yes';
-        if(w.choice!=='-'&&p.refund>0)DB.ledger.push({id:uid(),trip:t.id,date:day,dir:'out',cat:p.donate?'Donation to Missions Fund':'Withdrawal refund',desc:`${p.donate?'Donated to Missions Fund':'Withdrawal refund'}: ${(REG(w.pid)||{}).name||''} (scenario ${w.scenario})`,amount:p.refund,pid:w.pid,paidBy:'Church account',status:'Paid',ref:'',receipt:''});
-        w.status=(p.donate?'Donated ':'Refunded ')+fd(day)});
+      open.forEach(w=>postWd(t,w,day));
       save();log('Added withdrawal refunds to Finance',`${t.dest} ${yearOf(t)}`);render();toast(`${open.length} withdrawal${open.length>1?'s':''} added to entries`);
       if(new Date(t.end)<TODAY&&finance(t).balance>0.005&&confirm(`Balance left: ${rm(finance(t).balance)}. Work out the refunds for the participants now?`)){if(isSplit(t)){const k=splitCalc(t),m={};k.rows.forEach(x=>m[x.r.id]=Math.max(0,x.bal));modal(vSurplus(t,m),true)}else modal(vSurplus(t),true)}break}
     case 'tlinkall':{const t=T(d.id);conf(t).forEach(r=>{if(tLinks(t).some(l=>l.active&&l.name.toLowerCase()===r.name.toLowerCase()))return;const a=new Uint8Array(12);crypto.getRandomValues(a);tLinks(t).push({key:[...a].map(x=>x.toString(16).padStart(2,'0')).join(''),name:r.name,active:true,created:TODAY.toISOString().slice(0,10)})});save();log('Created entry links for everyone',t.id);render();toast('Links created. Send each person theirs with the WhatsApp button.');break}
@@ -2031,8 +2039,11 @@ document.addEventListener('click',async e=>{
     case 'rlon':{const t=T(d.id),pl=P(t),rk=pl.reportKey||{};pl.reportKey={key:rk.key||newKey(),active:true,name:t.pic||'',created:rk.created||nowStamp()};save();log('Report link turned on',`${t.dest} ${yearOf(t)}`);render();break}
     case 'rloff':{const t=T(d.id);if(!confirm('Turn off the report link? The PIC will not be able to open it until you turn it on again.'))break;P(t).reportKey.active=false;save();log('Report link turned off',`${t.dest} ${yearOf(t)}`);render();break}
     case 'rlcopy':{const t=T(d.id);try{await navigator.clipboard.writeText(rUrl(t));toast('Link copied')}catch(e){toast('Select the link and copy it')}break}
+    case 'wdpostone':{const t=T(d.id),w=DB.withdrawals.find(x=>x.id===d.w),p=wPropose(t,w),nm=(REG(w.pid)||{}).name||'',day=statusDay(w)||todayIso();
+      if(!confirm(`Add ${nm}'s ${p.donate?'donation':'refund'} of RM${m2(p.refund)} to the Finance entries, dated ${fd(day)}?`))break;
+      postWd(t,w,day);save();log('Added withdrawal refund to Finance',`${nm} (${t.dest} ${yearOf(t)}): RM${m2(p.refund)} on ${fd(day)}`);render();toast('Added to Finance entries');break}
     case 'wdsettled':{const t=T(d.id),w=DB.withdrawals.find(x=>x.id===d.w),nm=(REG(w.pid)||{}).name||'';if(!confirm(`Mark ${nm}'s withdrawal as already settled? No new finance entry will be added. Use this if the refund was already paid or recorded another way.`))break;
-      w.posted='Yes';w.status='Settled '+fd(todayIso());save();log('Withdrawal marked as settled',`${nm} (${t.dest} ${yearOf(t)}), no finance entry added`);render();toast('Marked as settled');break}
+      w.posted='Settled';if(!/^(refunded|donated)/i.test(w.status||''))w.status='Settled '+fd(todayIso());save();log('Withdrawal marked as settled',`${nm} (${t.dest} ${yearOf(t)}), no finance entry added`);render();toast('Marked as settled');break}
     case 'wdadj':modal(vWdAdjust(T(d.id),DB.withdrawals.find(w=>w.id===d.w)),true);break;
     case 'adjaddrow':{const box=$('#adjex'),n=box.children.length;box.insertAdjacentHTML('beforeend',`<div class="adjex"><select class="inp" name="xtype${n}" aria-label="Deduct or add back"><option value="less">Deduct</option><option value="add">Add back</option></select><input class="inp" name="xlabel${n}" placeholder="What for"><input class="inp" name="xamt${n}" type="number" step="0.01" min="0" placeholder="RM"></div>`);break}
     case 'wdadjreset':{const t=T(d.id),w=DB.withdrawals.find(x=>x.id===d.w);if(!confirm('Remove the manual changes and use the calculated amounts again?'))break;w.adj='';save();log('Withdrawal amounts reset',`${(REG(w.pid)||{}).name||''} (${t.dest} ${yearOf(t)})`);closeModal();render();break}
@@ -2083,7 +2094,7 @@ document.addEventListener('click',async e=>{
     case 'tlinknew':{const t=T(d.id),k=new Uint8Array(12);crypto.getRandomValues(k);tLinks(t).push({key:[...k].map(x=>x.toString(16).padStart(2,'0')).join(''),name:d.n,active:true,created:TODAY.toISOString().slice(0,10)});save();log('Created treasurer link',`${t.id}: ${d.n}`);render();break}
     case 'tlinkoff':{const t=T(d.id);if(confirm('Turn off this link? Entries already sent are kept.')){const l=tLinks(t).find(x=>x.key===d.k);if(l)l.active=false;save();log('Turned off treasurer link',`${t.id}: ${l&&l.name}`);render()}break}
     case 'surplus':modal(vSurplus(T(d.id)),true);break;
-    case 'closetrip':{const t=T(d.id);if(closeChecks(t).length)break;if(!confirm(`Close ${t.dest} ${yearOf(t)}? The account is RM0, the report is submitted and every step is done.`))break;t.closed='Yes';t.closedAt=TODAY.toISOString().slice(0,10);(DB.check[t.id]=DB.check[t.id]||{}).c_close={done:true,by:(me()||{}).id,at:new Date().toISOString()};tLinks(t).forEach(l=>l.active=false);save();log('Closed trip',t.id);render();break}
+    case 'closetrip':{const t=T(d.id);if(closeChecks(t).length)break;if(!confirm(`Close ${t.dest} ${yearOf(t)}? The account is RM0, the report is submitted and every step is done.`))break;t.closed='Yes';t.closedAt=TODAY.toISOString().slice(0,10);(t.tLinks||[]).forEach(l=>{if(l.active){l.active=false;l.offReason='Trip closed'}});{const rk=P(t).reportKey;if(rk&&rk.active){rk.active=false;rk.offReason='Trip closed'}}(DB.check[t.id]=DB.check[t.id]||{}).c_close={done:true,by:(me()||{}).id,at:new Date().toISOString()};tLinks(t).forEach(l=>l.active=false);save();log('Closed trip',t.id);render();break}
     case 'reopen':{const t=T(d.id);if(confirm('Reopen this trip?')){t.closed='';t.closedAt='';if(DB.check[t.id])delete DB.check[t.id].c_close;save();log('Reopened trip',t.id);render()}break}
     case 'importmodal':modal(vImport(),true);break;
     case 'retry':if(/Not saved/.test(S.sync)){setSync('Saving…','');flush()}break;
