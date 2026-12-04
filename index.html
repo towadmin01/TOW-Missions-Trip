@@ -254,7 +254,7 @@ tr.cancel td{color:var(--muted)}
   #print{display:block}
   #print h1{font-size:20pt;margin:6pt 0}
   #print h2{font-size:13pt;margin:16pt 0 6pt;color:#7a6230;border-bottom:1px solid #b5985a;padding-bottom:3pt}
-  #print table{font-size:9.5pt;page-break-inside:auto}
+  #print table{font-size:9pt;page-break-inside:auto}
   #print tr{page-break-inside:avoid}
   #print th{color:#333;border-bottom:1px solid #999}
   #print td{border-bottom:1px solid #ddd;padding:4pt 6pt}
@@ -264,19 +264,23 @@ tr.cancel td{color:var(--muted)}
   #print p{margin:3pt 0 8pt;white-space:pre-wrap}
   #print .lbl{font-weight:700;margin-top:8pt}
   #print,#print *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .wfp{font-family:Helvetica,Arial,sans-serif;color:#26251f;font-size:8.5pt}
+  .wfp{font-family:Arial,Helvetica,sans-serif;color:#26251f;font-size:9pt}
+  .wfp table,.wfp td,.wfp th{font-family:Arial,Helvetica,sans-serif;font-size:9pt}
+  .wfp td,.wfp th{overflow-wrap:anywhere;word-break:break-word}
   .wfp .lg{height:44pt;display:block;margin-bottom:6pt}
   .wfp .tt{text-align:center;font-weight:700;font-size:17pt;margin:2pt 0}
-  .wfp .st{text-align:center;font-style:italic;color:#6c665b;font-size:8.5pt;margin-bottom:10pt}
+  .wfp .st{text-align:center;font-style:italic;color:#6c665b;font-size:9pt;margin-bottom:10pt}
+  .wfp .stamp{display:inline-block;border:1.2pt solid #2f7a55;color:#2f7a55;border-radius:4pt;padding:3pt 7pt;font-size:8pt;line-height:1.35;margin-top:2pt}
+  .wfp .stamp b{font-size:9pt;color:#1f5a3d}
   .wfp table{width:100%;border-collapse:collapse;page-break-inside:auto}
   .wfp tr{page-break-inside:avoid}
   .wfp .tb td{border:.6pt solid #cfc9b8;padding:3pt 6pt;height:20pt;vertical-align:top;width:50%}
   .wfp .tb td[colspan]{width:100%}
   .wfp .tb{margin-bottom:4pt}
-  .wfp .tb span{display:block;color:#6c665b;font-size:7.5pt}
+  .wfp .tb span{display:block;color:#6c665b;font-size:8pt}
   .wfp .sh{color:#b5985a;font-weight:700;font-size:10pt;margin:12pt 0 5pt;page-break-after:avoid}
   .wfp .sh span{color:#6c665b;font-weight:400;font-size:8pt}
-  .wfp .ck th{background:#b5985a!important;color:#fff;text-align:left;font-size:8.5pt;padding:4pt 6pt;border:.6pt solid #cfc9b8}
+  .wfp .ck th{background:#b5985a!important;color:#fff;text-align:left;font-size:9pt;padding:4pt 6pt;border:.6pt solid #cfc9b8}
   .wfp .ck td{border:.6pt solid #cfc9b8;padding:4pt 6pt;vertical-align:middle;height:14pt}
   .wfp .ck .c{width:14pt;text-align:center;font-size:11pt;padding:2pt;font-family:'Segoe UI Symbol','DejaVu Sans','Arial Unicode MS',Arial,sans-serif}
   .wfp .ck .i{width:48%}.wfp .ck .w{width:30%}
@@ -935,7 +939,7 @@ const CLOSE_DAYS=14;
 const ended=t=>!isCancelled(t)&&!isClosed(t)&&new Date(t.end)<TODAY;
 const daysSince=d=>Math.round((TODAY-new Date(d))/864e5);
 function closeBy(t){const d=(DB.due[t.id]||{})[8];if(d&&d>=String(t.end).slice(0,10))return d;const z=new Date(t.end);z.setDate(z.getDate()+CLOSE_DAYS);return z.toISOString().slice(0,10)}
-const hasReport=t=>Object.entries(DB.reports[t.id]||{}).some(([k,v])=>k!=='submitted'&&typeof v==='string'&&v.trim().length>=20);
+const hasReport=t=>Object.entries(DB.reports[t.id]||{}).some(([k,v])=>!['submitted','submittedAt','submittedBy'].includes(k)&&typeof v==='string'&&v.trim().length>=20);
 const repLeft=t=>!isDone(t,'c_report')||!hasReport(t);
 function closeLeft(t){const o={c_report:0,c_media:1};return items(t,8).filter(x=>x.key==='c_report'?repLeft(t):!isDone(t,x.key)).sort((a,b)=>(o[a.key]??9)-(o[b.key]??9))}
 // ---- WhatsApp reminders to send today (same schedule the emails used) ----
@@ -1645,6 +1649,7 @@ function tReport(t){
   return `${forms(['report'])}${reportLinkPanel(t)}<div class="panel"><div class="stephead"><h2>Missions Trip report</h2><div class="formsbar" style="margin:0"><button class="link" data-act="printrep" data-id="${t.id}">Print missions trip report (PDF)</button><button class="link" data-act="print" data-id="${t.id}">Print full trip pack</button></div></div>
   <div class="form">${RFIELDS.map(([k,l,h,full])=>`<div class="${full?'full':''}"><label for="r-${k}">${l} ${h?`<small>${h}</small>`:''}</label>
    ${full?`<textarea id="r-${k}" data-rep="${t.id}|${k}" ${ro}>${esc(d[k]||'')}</textarea>${ro?'':`<div class="aibar"><button class="btn sm" data-act="ai" data-task="grammar" data-k="${k}">Fix grammar</button><button class="btn sm" data-act="ai" data-task="zh" data-k="${k}">Translate to 中文</button><button class="btn sm" data-act="ai" data-task="en" data-k="${k}">Translate to English</button>${S.undo[k]!==undefined?`<button class="link small" data-act="undo" data-k="${k}">Undo</button>`:''}<span class="small muted" id="ai-${k}"></span></div>`}`:`<input id="r-${k}" data-rep="${t.id}|${k}" value="${esc(d[k]||'')}" ${ro}>`}</div>${k==='mediaMethod'?`<div class="full">${mediaBox(t)}</div>`:''}`).join('')}</div>
+  ${d.submittedAt?`<p class="small" style="margin:12px 0 0"><span class="spill st-closed">&#10003; Submitted digitally</span> by <b>${esc(d.submittedBy||d.prepared||'')}</b> on ${esc(fStamp(d.submittedAt))}. This shows as the signature on the printed report.</p>`:''}
   <p class="small muted" id="saved" style="min-height:18px;margin:10px 0 0"></p></div>`;
 }
 
@@ -1957,7 +1962,7 @@ function printReport(t,asHtml){
   ${sec(6,'CHALLENGES ENCOUNTERED','Difficulties or issues faced during the trip','challenges')}${sec(7,'KEY LESSONS LEARNED','Important insights or learning points','lessons')}
   ${sec(8,'SUGGESTIONS FOR FUTURE TRIPS','Recommendations or improvements','suggestions')}${sec(9,'REFLECTIONS & FEEDBACK','Personal reflections, testimonies, or overall feedback','reflections')}
   <div class="sh">10. MEDIA SUBMISSION</div><table class="tb"><tr><td><span>Media PIC</span>${esc(r.mediaPic||'')}</td><td><span>Submission method</span>${esc(r.mediaMethod||'')}</td></tr><tr><td colspan="2"><span>Folder link</span>${esc(t.mediaFinal||t.media||'')}</td></tr></table>
-  <div class="sh">11. SUBMISSION DETAILS</div><table class="tb"><tr><td><span>Prepared by</span>${esc(r.prepared||'')}</td><td><span>Role / position</span>${esc(r.role||'')}</td></tr><tr><td><span>Date submitted</span>${fd(r.submitted)}</td><td style="height:28pt"><span>Signature</span></td></tr></table>
+  <div class="sh">11. SUBMISSION DETAILS</div><table class="tb"><tr><td><span>Prepared by</span>${esc(r.prepared||'')}</td><td><span>Role / position</span>${esc(r.role||'')}</td></tr><tr><td><span>Date submitted</span>${fd(r.submitted)}</td><td style="height:28pt"><span>Signature</span>${r.submittedAt?`<div class="stamp">&#10003; SUBMITTED DIGITALLY<br><b>${esc(r.submittedBy||r.prepared||'')}</b><br>${esc(fStamp(r.submittedAt))}<br>via TOW Missions Trip app</div>`:''}</td></tr></table>
   <div class="ft">TOW Missions Trip &nbsp;|&nbsp; Missions Trip Report &nbsp;|&nbsp; ${esc(t.dest)} ${yearOf(t)} (${esc(t.id)})</div></div>`;
   if(asHtml)return html;$('#print').innerHTML=html;
   log('Printed missions trip report',`${t.dest} ${yearOf(t)}`);doPrint();
@@ -2248,7 +2253,8 @@ document.addEventListener('input',e=>{
   const el=e.target;
   if(el.hasAttribute('data-surp')){const fm=el.closest('form'),B=+$('#surp-left').dataset.b;let tot=0;fm.querySelectorAll('[data-surp]').forEach(i=>tot+=num(i.value));$('#surp-left').textContent=rm(B-tot);return}
   if(el.hasAttribute('data-q')){S.q=el.value;const pos=el.selectionStart;render();const i=$('[data-q]');i.focus();i.setSelectionRange(pos,pos);return}
-  const r=el.dataset.rep;if(!r)return;const [id,k]=r.split('|');(DB.reports[id]=DB.reports[id]||{})[k]=el.value;
+  const r=el.dataset.rep;if(!r)return;const [id,k]=r.split('|');const rr=(DB.reports[id]=DB.reports[id]||{});rr[k]=el.value;
+  if(k==='submitted'){if(el.value){rr.submittedAt=nowStamp();rr.submittedBy=(me()||{}).name||''}else{rr.submittedAt='';rr.submittedBy=''}}
   clearTimeout(tmr);tmr=setTimeout(()=>{save();const s=$('#saved');if(s)s.textContent='Report saved'},500);
 });
 document.addEventListener('toggle',e=>{if(e.target.hasAttribute&&e.target.hasAttribute('data-yrs')){S.yrsOpen=e.target.open;return}if(e.target.hasAttribute&&e.target.hasAttribute('data-hist')){S.histOpen=e.target.open;return}if(e.target.hasAttribute&&e.target.hasAttribute('data-flow')){S.flowOpen=e.target.open;try{localStorage.setItem('towmt-flow',S.flowOpen?'1':'0')}catch(x){}}},true);
